@@ -645,6 +645,37 @@ class TestAnsiEscapeSequences:
         assert updated.model == "claude-opus-4-6"
 
 
+class TestAntigravityProvider:
+    """Tests for the Antigravity provider profile and auth-source dispatch wiring."""
+
+    def test_antigravity_in_default_provider_profiles(self):
+        from openharness.config.settings import default_provider_profiles
+
+        profiles = default_provider_profiles()
+        assert "antigravity-subscription" in profiles
+        profile = profiles["antigravity-subscription"]
+        assert profile.provider == "google_antigravity"
+        assert profile.auth_source == "antigravity_subscription"
+
+    def test_auth_source_provider_name_antigravity(self):
+        from openharness.config.settings import auth_source_provider_name
+
+        assert auth_source_provider_name("antigravity_subscription") == "google_antigravity"
+
+    def test_default_auth_source_for_antigravity_provider(self):
+        from openharness.config.settings import default_auth_source_for_provider
+
+        assert default_auth_source_for_provider("google_antigravity") == "antigravity_subscription"
+
+    def test_resolve_auth_raises_without_binding_for_antigravity(self, monkeypatch, tmp_path: Path):
+        config_dir = tmp_path / "config"
+        monkeypatch.setenv("OPENHARNESS_CONFIG_DIR", str(config_dir))
+
+        settings = Settings(active_profile="antigravity-subscription")
+        with pytest.raises(ValueError, match="login google_antigravity"):
+            settings.resolve_auth()
+
+
 class TestMiniMaxProvider:
     """Tests for MiniMax provider profile and auth integration."""
 

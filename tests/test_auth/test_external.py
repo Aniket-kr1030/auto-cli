@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import json
+import subprocess
 import urllib.error
 from pathlib import Path
 
@@ -9,6 +10,7 @@ import pytest
 from typer.testing import CliRunner
 
 from openharness.auth.external import (
+    ANTIGRAVITY_PROVIDER,
     CLAUDE_PROVIDER,
     CODEX_PROVIDER,
     ExternalAuthState,
@@ -651,3 +653,121 @@ def test_get_claude_code_version_uses_fallback(monkeypatch):
     monkeypatch.setattr("openharness.auth.external._claude_code_version_cache", None)
 
     assert get_claude_code_version() == "2.1.92"
+
+
+def _antigravity_keyring_secret(
+    *,
+    access_token: str = "ya29.antigravity-access-token",
+    refresh_token: str = "antigravity-refresh-token",
+    expiry: str = "2099-01-01T00:00:00.123456789+05:30",
+    base64_wrapped: bool = True,
+) -> str:
+    """Build a keyring secret in the exact shape `agy` stores (go-keyring encoded)."""
+    payload = json.dumps(
+        {
+            "token": {
+                "access_token": access_token,
+                "token_type": "Bearer",
+                "refresh_token": refresh_token,
+                "expiry": expiry,
+            },
+            "auth_method": "consumer",
+        }
+    )
+    if not base64_wrapped:
+        return payload
+    return "go-keyring-base64:" + base64.b64encode(payload.encode("utf-8")).decode("ascii")
+
+
+def _antigravity_binding() -> ExternalAuthBinding:
+    return ExternalAuthBinding(
+        provider=ANTIGRAVITY_PROVIDER,
+        source_path="keychain:gemini",
+        source_kind="antigravity_credentials_keyring",
+        managed_by="antigravity-cli",
+        profile_label="Antigravity CLI",
+    )
+
+
+def test_default_antigravity_binding_uses_keyring():
+    binding = default_binding_for_provider(ANTIGRAVITY_PROVIDER)
+
+    assert binding.provider == ANTIGRAVITY_PROVIDER
+    assert binding.source_kind == "antigravity_credentials_keyring"
+    assert binding.source_path == "keychain:gemini"
+    assert binding.managed_by == "antigravity-cli"
+
+
+@pytest.mark.parametrize("base64_wrapped", [True, False])
+def test_load_antigravity_credential_from_keyring(monkeypatch, base64_wrapped: bool):
+    # go-keyring only base64-wraps some values, so both encodings must parse.
+    monkeypatch.setattr(
+        "openharness.auth.external.subprocess.check_output",
+        lambda *args, **kwargs: _antigravity_keyring_secret(base64_wrapped=base64_wrapped),
+    )
+
+    credential = load_external_credential(_antigravity_binding())
+
+    assert credential.provider == ANTIGRAVITY_PROVIDER
+    assert credential.auth_kind == "auth_token"
+    assert credential.value == "ya29.antigravity-access-token"
+    assert credential.refresh_token == "antigravity-refresh-token"
+    # RFC 3339 with Go nanosecond precision and a non-UTC offset must survive
+    # conversion to epoch milliseconds. 2099-01-01T00:00:00.123+05:30 is
+    # 2098-12-31T18:30:00.123Z, so the offset must be subtracted, not ignored.
+    assert credential.expires_at_ms == 4070889000123
+
+
+def test_load_antigravity_credential_rejects_expired_when_refresh_requested(monkeypatch):
+    monkeypatch.setattr(
+        "openharness.auth.external.subprocess.check_output",
+        lambda *args, **kwargs: _antigravity_keyring_secret(
+            expiry="2000-01-01T00:00:00Z"
+        ),
+    )
+
+    with pytest.raises(ValueError, match="expired"):
+        load_external_credential(_antigravity_binding(), refresh_if_needed=True)
+
+
+def test_load_antigravity_credential_reports_missing_keyring_entry(monkeypatch):
+    def _raise(*args, **kwargs):
+        raise subprocess.CalledProcessError(44, "security")
+
+    monkeypatch.setattr("openharness.auth.external.subprocess.check_output", _raise)
+
+    with pytest.raises(ValueError, match="Run `agy`"):
+        load_external_credential(_antigravity_binding())
+
+
+def test_describe_antigravity_binding_skips_file_existence_check(monkeypatch):
+    # `source_path` is a keychain marker, not a real file — the on-disk existence
+    # check must not report a configured keyring credential as "missing".
+    monkeypatch.setattr(
+        "openharness.auth.external.subprocess.check_output",
+        lambda *args, **kwargs: _antigravity_keyring_secret(),
+    )
+
+    state = describe_external_binding(_antigravity_binding())
+
+    assert state.configured is True
+    assert state.state == "configured"
+
+
+def test_cli_antigravity_login_binds_from_keyring(monkeypatch, tmp_path: Path):
+    config_dir = tmp_path / "config"
+    config_dir.mkdir()
+    monkeypatch.setenv("OPENHARNESS_CONFIG_DIR", str(config_dir))
+    monkeypatch.setattr(
+        "openharness.auth.external.subprocess.check_output",
+        lambda *args, **kwargs: _antigravity_keyring_secret(),
+    )
+
+    runner = CliRunner()
+    result = runner.invoke(app, ["auth", "login", "google_antigravity"])
+
+    assert result.exit_code == 0
+    assert "Use `oh provider use antigravity-subscription` to activate it." in result.output
+    binding = load_external_binding(ANTIGRAVITY_PROVIDER)
+    assert binding is not None
+    assert binding.source_kind == "antigravity_credentials_keyring"

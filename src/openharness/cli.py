@@ -1240,6 +1240,7 @@ _PROVIDER_LABELS: dict[str, str] = {
     "anthropic_claude": "Claude subscription (Claude CLI)",
     "openai": "OpenAI / compatible",
     "openai_codex": "OpenAI Codex subscription (Codex CLI)",
+    "google_antigravity": "Antigravity subscription (Antigravity CLI)",
     "copilot": "GitHub Copilot",
     "dashscope": "Alibaba DashScope",
     "bedrock": "AWS Bedrock",
@@ -1255,6 +1256,7 @@ _AUTH_SOURCE_LABELS: dict[str, str] = {
     "openai_api_key": "OpenAI API key",
     "codex_subscription": "Codex subscription",
     "claude_subscription": "Claude subscription",
+    "antigravity_subscription": "Antigravity subscription",
     "copilot_oauth": "GitHub Copilot OAuth",
     "dashscope_api_key": "DashScope API key",
     "bedrock_api_key": "Bedrock credentials",
@@ -1662,6 +1664,7 @@ def _maybe_update_default_model_for_provider(provider: str) -> None:
     profile_name = {
         "openai_codex": "codex",
         "anthropic_claude": "claude-subscription",
+        "google_antigravity": "antigravity-subscription",
     }.get(provider)
     if profile_name is None:
         return
@@ -1672,6 +1675,12 @@ def _maybe_update_default_model_for_provider(provider: str) -> None:
         target_model = "gpt-5.4"
     elif provider == "anthropic_claude" and not model.startswith("claude-"):
         target_model = "sonnet"
+    elif provider == "google_antigravity" and not model.startswith(
+        ("gemini-", "claude-", "gpt-oss-")
+    ):
+        # Antigravity fronts several model families under one subscription (verified via
+        # `agy models`), so only reset when the model belongs to none of them.
+        target_model = "gemini-3.1-pro-high"
     if not target_model:
         return
     manager.update_profile(profile_name, default_model=target_model, last_model=target_model)
@@ -1686,7 +1695,7 @@ def _bind_external_provider(provider: str) -> None:
     try:
         credential = load_external_credential(
             binding,
-            refresh_if_needed=(provider == "anthropic_claude"),
+            refresh_if_needed=(provider in ("anthropic_claude", "google_antigravity")),
         )
     except ValueError as exc:
         print(f"Error: {exc}", file=sys.stderr, flush=True)
@@ -1708,6 +1717,7 @@ def _bind_external_provider(provider: str) -> None:
     profile_name = {
         "openai_codex": "codex",
         "anthropic_claude": "claude-subscription",
+        "google_antigravity": "antigravity-subscription",
     }[provider]
     print(f"{label} bound from {credential.source_path}.", flush=True)
     print(f"Use `oh provider use {profile_name}` to activate it.", flush=True)
@@ -1725,7 +1735,7 @@ def _login_provider(provider: str) -> None:
         _run_copilot_login()
         return
 
-    if provider in ("openai_codex", "anthropic_claude"):
+    if provider in ("openai_codex", "anthropic_claude", "google_antigravity"):
         _bind_external_provider(provider)
         return
 
@@ -1814,7 +1824,7 @@ def auth_login(
     """Interactively authenticate with a provider.
 
     Run without arguments to choose a provider from a menu.
-    Supported providers: anthropic, anthropic_claude, openai, openai_codex, copilot, dashscope, bedrock, vertex, moonshot, minimax, modelscope.
+    Supported providers: anthropic, anthropic_claude, openai, openai_codex, google_antigravity, copilot, dashscope, bedrock, vertex, moonshot, minimax, modelscope.
     """
     if provider is None:
         print("Select a provider to authenticate:", flush=True)

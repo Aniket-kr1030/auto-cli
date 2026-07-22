@@ -320,6 +320,7 @@ oh provider use <profile>
 | **Claude Subscription** | Claude CLI subscription bridge | Local `~/.claude/.credentials.json` |
 | **OpenAI-Compatible API** | OpenAI-style request format | OpenAI official, OpenRouter, DashScope, DeepSeek, SiliconFlow, Groq, Ollama, GitHub Models |
 | **Codex Subscription** | Codex CLI subscription bridge | Local `~/.codex/auth.json` |
+| **Antigravity Subscription** | Antigravity CLI subscription bridge | Local Antigravity CLI credential store |
 | **GitHub Copilot** | Copilot OAuth workflow | GitHub Copilot device-flow login |
 
 ### Compatible API Families

@@ -13,6 +13,7 @@ import urllib.error
 import urllib.request
 import uuid
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +22,7 @@ from openharness.utils.fs import atomic_write_text
 
 CODEX_PROVIDER = "openai_codex"
 CLAUDE_PROVIDER = "anthropic_claude"
+ANTIGRAVITY_PROVIDER = "google_antigravity"
 CLAUDE_CODE_VERSION_FALLBACK = "2.1.92"
 CLAUDE_OAUTH_CLIENT_ID = "9d1c250a-e61b-44d9-88ed-5944d1962f5e"
 CLAUDE_OAUTH_TOKEN_ENDPOINTS = (
@@ -43,7 +45,17 @@ CLAUDE_OAUTH_ONLY_BETAS = (
     "oauth-2025-04-20",
 )
 CLAUDE_KEYCHAIN_SERVICE = "Claude Code-credentials"
+ANTIGRAVITY_KEYRING_SERVICE = "gemini"
+ANTIGRAVITY_KEYRING_ACCOUNT = "antigravity"
+# zalando/go-keyring (used by the Go-based `agy` CLI) base64-encodes stored secrets
+# behind this marker prefix.
+_GO_KEYRING_BASE64_PREFIX = "go-keyring-base64:"
 _KEYCHAIN_BINDING_PREFIX = "keychain:"
+# Source kinds whose credential lives in the OS keyring, so their `source_path` is a
+# keychain marker rather than a real file and must skip on-disk existence checks.
+_KEYRING_BACKED_SOURCE_KINDS = frozenset(
+    {"claude_credentials_keychain", "antigravity_credentials_keyring"}
+)
 
 _claude_code_version_cache: str | None = None
 _claude_code_session_id: str | None = None
@@ -110,6 +122,17 @@ def default_binding_for_provider(provider: str) -> ExternalAuthBinding:
             managed_by="claude-cli",
             profile_label="Claude CLI",
         )
+    if provider == ANTIGRAVITY_PROVIDER:
+        # The Antigravity CLI (`agy`, written in Go) stores its OAuth credential in the OS
+        # keyring via zalando/go-keyring, under service "gemini" / account "antigravity" —
+        # not in a JSON file. Verified against agy 1.1.5 on macOS.
+        return ExternalAuthBinding(
+            provider=provider,
+            source_path=f"{_KEYCHAIN_BINDING_PREFIX}{ANTIGRAVITY_KEYRING_SERVICE}",
+            source_kind="antigravity_credentials_keyring",
+            managed_by="antigravity-cli",
+            profile_label="Antigravity CLI",
+        )
     raise ValueError(f"Unsupported external auth provider: {provider}")
 
 
@@ -138,7 +161,98 @@ def load_external_credential(
             keychain_service=keychain_service,
             keychain_account=keychain_account,
         )
+    if binding.provider == ANTIGRAVITY_PROVIDER:
+        return _load_antigravity_credential(binding, refresh_if_needed=refresh_if_needed)
     raise ValueError(f"Unsupported external auth provider: {binding.provider}")
+
+
+def _load_antigravity_credential(
+    binding: ExternalAuthBinding,
+    *,
+    refresh_if_needed: bool,
+) -> ExternalAuthCredential:
+    """Read a runtime credential from the Antigravity CLI's OS keyring entry.
+
+    The `agy` CLI stores ``{"token": {access_token, token_type, refresh_token,
+    expiry}, "auth_method": ...}`` as a keyring secret, optionally base64-wrapped
+    behind go-keyring's ``go-keyring-base64:`` marker. ``expiry`` is an RFC 3339
+    timestamp (Go's ``time.Time`` encoding), unlike Claude's epoch-milliseconds.
+    """
+    service = binding.source_path.removeprefix(_KEYCHAIN_BINDING_PREFIX).strip() or ANTIGRAVITY_KEYRING_SERVICE
+    account = ANTIGRAVITY_KEYRING_ACCOUNT
+    try:
+        raw_secret = subprocess.check_output(
+            ["security", "find-generic-password", "-w", "-s", service, "-a", account],
+            text=True,
+        ).strip()
+    except subprocess.CalledProcessError as exc:
+        raise ValueError(
+            f"Antigravity keyring credential not found for service {service!r} "
+            f"(account {account!r}). Run `agy` and complete the Google sign-in first."
+        ) from exc
+
+    if raw_secret.startswith(_GO_KEYRING_BASE64_PREFIX):
+        encoded = raw_secret[len(_GO_KEYRING_BASE64_PREFIX):]
+        try:
+            raw_secret = base64.b64decode(encoded).decode("utf-8")
+        except Exception as exc:
+            raise ValueError(
+                f"Could not decode base64 Antigravity keyring secret for service {service!r}."
+            ) from exc
+
+    try:
+        payload = json.loads(raw_secret)
+    except json.JSONDecodeError as exc:
+        raise ValueError(
+            f"Invalid JSON in Antigravity keyring secret for service {service!r}."
+        ) from exc
+
+    token = payload.get("token")
+    if not isinstance(token, dict):
+        raise ValueError("Antigravity auth source does not contain a token object.")
+
+    access_token = str(token.get("access_token", "") or "")
+    if not access_token:
+        raise ValueError("Antigravity auth source does not contain an access token.")
+    refresh_token = str(token.get("refresh_token", "") or "")
+    expires_at_ms = _parse_rfc3339_to_epoch_ms(str(token.get("expiry", "") or ""))
+
+    credential = ExternalAuthCredential(
+        provider=ANTIGRAVITY_PROVIDER,
+        value=access_token,
+        auth_kind="auth_token",
+        source_path=Path(binding.source_path),
+        managed_by=binding.managed_by,
+        profile_label=str(payload.get("auth_method", "") or "") or binding.profile_label,
+        refresh_token=refresh_token,
+        expires_at_ms=expires_at_ms,
+    )
+    if refresh_if_needed and is_credential_expired(credential):
+        # Refreshing requires Antigravity's OAuth token endpoint + client_id, which are
+        # not published; `agy` refreshes on its own next run. Fail with an actionable
+        # message rather than silently handing back an expired token.
+        raise ValueError(
+            f"Antigravity credentials for service {service!r} are expired. Run `agy` "
+            "to refresh them, then retry."
+        )
+    return credential
+
+
+def _parse_rfc3339_to_epoch_ms(value: str) -> int | None:
+    """Convert an RFC 3339 timestamp to epoch milliseconds, tolerating Go's nanoseconds."""
+    text = value.strip()
+    if not text:
+        return None
+    # Python's fromisoformat rejects "Z" before 3.11 and >6-digit fractional seconds
+    # in every version; Go emits both.
+    normalized = re.sub(r"(\.\d{6})\d+", r"\1", text.replace("Z", "+00:00"))
+    try:
+        parsed = datetime.fromisoformat(normalized)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return int(parsed.timestamp() * 1000)
 
 
 def _load_codex_credential(
@@ -295,7 +409,7 @@ def _extract_keychain_attr(metadata: str, attr_name: str) -> str | None:
 def describe_external_binding(binding: ExternalAuthBinding) -> ExternalAuthState:
     """Return a human-readable state for an external auth binding."""
     source_path = Path(binding.source_path).expanduser()
-    if binding.source_kind != "claude_credentials_keychain" and not source_path.exists():
+    if binding.source_kind not in _KEYRING_BACKED_SOURCE_KINDS and not source_path.exists():
         return ExternalAuthState(
             configured=False,
             state="missing",

@@ -224,6 +224,15 @@ def default_provider_profiles() -> dict[str, ProviderProfile]:
             auth_source="codex_subscription",
             default_model="gpt-5.4",
         ),
+        "antigravity-subscription": ProviderProfile(
+            label="Antigravity Subscription",
+            provider="google_antigravity",
+            api_format="openai",
+            auth_source="antigravity_subscription",
+            # Model IDs verified against `agy models` (agy 1.1.5). Antigravity fronts
+            # several families — Gemini, Claude, and gpt-oss — behind one subscription.
+            default_model="gemini-3.1-pro-high",
+        ),
         "copilot": ProviderProfile(
             label="GitHub Copilot",
             provider="copilot",
@@ -360,6 +369,7 @@ def auth_source_provider_name(auth_source: str) -> str:
         "openai_api_key": "openai",
         "codex_subscription": "openai_codex",
         "claude_subscription": "anthropic_claude",
+        "antigravity_subscription": "google_antigravity",
         "copilot_oauth": "copilot",
         "dashscope_api_key": "dashscope",
         "bedrock_api_key": "bedrock",
@@ -420,6 +430,8 @@ def default_auth_source_for_provider(provider: str, api_format: str | None = Non
         return "claude_subscription"
     if provider == "openai_codex":
         return "codex_subscription"
+    if provider == "google_antigravity":
+        return "antigravity_subscription"
     if provider == "copilot":
         return "copilot_oauth"
     if provider == "dashscope":
@@ -456,6 +468,8 @@ def _infer_profile_name_from_flat_settings(settings: "Settings") -> str:
         return "codex"
     if provider == "anthropic_claude":
         return "claude-subscription"
+    if provider == "google_antigravity":
+        return "antigravity-subscription"
     if provider == "copilot" or settings.api_format == "copilot":
         return "copilot"
     if provider == "openai" and not settings.base_url:
@@ -761,7 +775,7 @@ class Settings(BaseModel):
         profile_name, profile = self.resolve_profile()
         provider = profile.provider.strip()
         auth_source = profile.auth_source.strip() or default_auth_source_for_provider(provider, profile.api_format)
-        if auth_source in {"codex_subscription", "claude_subscription"}:
+        if auth_source in {"codex_subscription", "claude_subscription", "antigravity_subscription"}:
             env_auth_token = os.environ.get("ANTHROPIC_AUTH_TOKEN", "").strip()
             if auth_source == "claude_subscription" and env_auth_token:
                 return ResolvedAuth(
@@ -784,13 +798,18 @@ class Settings(BaseModel):
                 )
             binding = load_external_binding(auth_source_provider_name(auth_source))
             if binding is None:
+                login_hint = {
+                    "codex_subscription": "codex-login",
+                    "claude_subscription": "claude-login",
+                    "antigravity_subscription": "login google_antigravity",
+                }[auth_source]
                 raise ValueError(
                     f"No external auth binding found for {auth_source}. Run 'oh auth "
-                    f"{'codex-login' if auth_source == 'codex_subscription' else 'claude-login'}' first."
+                    f"{login_hint}' first."
                 )
             credential = load_external_credential(
                 binding,
-                refresh_if_needed=(auth_source == "claude_subscription"),
+                refresh_if_needed=(auth_source in {"claude_subscription", "antigravity_subscription"}),
             )
             return ResolvedAuth(
                 provider=provider,

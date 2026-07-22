@@ -30,6 +30,7 @@ _KNOWN_PROVIDERS = [
     "anthropic_claude",
     "openai",
     "openai_codex",
+    "google_antigravity",
     "copilot",
     "dashscope",
     "bedrock",
@@ -45,6 +46,7 @@ _AUTH_SOURCES = [
     "openai_api_key",
     "codex_subscription",
     "claude_subscription",
+    "antigravity_subscription",
     "copilot_oauth",
     "dashscope_api_key",
     "bedrock_api_key",
@@ -60,6 +62,7 @@ _PROFILE_BY_PROVIDER = {
     "anthropic_claude": "claude-subscription",
     "openai": "openai-compatible",
     "openai_codex": "codex",
+    "google_antigravity": "antigravity-subscription",
     "copilot": "copilot",
     "moonshot": "moonshot",
     "gemini": "gemini",
@@ -145,7 +148,7 @@ class AuthManager:
                     configured = True
                     origin = "file"
                     state = "configured"
-            elif source in {"codex_subscription", "claude_subscription"}:
+            elif source in {"codex_subscription", "claude_subscription", "antigravity_subscription"}:
                 binding = load_external_binding(storage_provider)
                 if binding is not None:
                     external_state = describe_external_binding(binding)
@@ -229,6 +232,12 @@ class AuthManager:
                     source = "file"
 
             elif provider == "openai_codex":
+                binding = load_external_binding(provider)
+                if binding is not None:
+                    configured = True
+                    source = "external"
+
+            elif provider == "google_antigravity":
                 binding = load_external_binding(provider)
                 if binding is not None:
                     configured = True
