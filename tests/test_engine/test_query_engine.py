@@ -1549,3 +1549,152 @@ async def test_query_engine_drops_empty_assistant_messages(tmp_path: Path):
     assert not any(isinstance(event, AssistantTurnComplete) for event in events)
     assert len(engine.messages) == 1
     assert engine.messages[0].role == "user"
+
+
+class _CapturingRecorder:
+    """Collects per-turn trajectory calls for assertions."""
+
+    def __init__(self) -> None:
+        self.calls: list[dict] = []
+
+    def record_turn(self, *, task_id, input_tokens, output_tokens, outcome, metadata=None):
+        self.calls.append(
+            {
+                "task_id": task_id,
+                "input_tokens": input_tokens,
+                "output_tokens": output_tokens,
+                "outcome": outcome,
+                "metadata": metadata,
+            }
+        )
+
+
+class _RaisingApiClient:
+    def __init__(self, message: str = "boom") -> None:
+        self._message = message
+
+    async def stream_message(self, request):
+        del request
+        raise RequestFailure(self._message)
+        yield  # pragma: no cover - makes this an async generator
+
+
+@pytest.mark.asyncio
+async def test_trajectory_recorder_records_per_turn_usage(tmp_path: Path):
+    recorder = _CapturingRecorder()
+    engine = QueryEngine(
+        api_client=FakeApiClient(
+            [
+                _FakeResponse(
+                    message=ConversationMessage(role="assistant", content=[TextBlock(text="one")]),
+                    usage=UsageSnapshot(input_tokens=10, output_tokens=5),
+                ),
+                _FakeResponse(
+                    message=ConversationMessage(role="assistant", content=[TextBlock(text="two")]),
+                    usage=UsageSnapshot(input_tokens=7, output_tokens=3),
+                ),
+            ]
+        ),
+        tool_registry=create_default_tool_registry(),
+        permission_checker=PermissionChecker(PermissionSettings(mode=PermissionMode.FULL_AUTO)),
+        cwd=tmp_path,
+        model="claude-test",
+        system_prompt="system",
+        trajectory_recorder=recorder,
+    )
+
+    async for _ in engine.submit_message("first"):
+        pass
+    async for _ in engine.submit_message("second"):
+        pass
+
+    assert len(recorder.calls) == 2
+    # Each record carries only its own turn's usage — the second turn must NOT
+    # include the first turn's tokens (the CostTracker-total double-count bug).
+    assert recorder.calls[0]["input_tokens"] == 10
+    assert recorder.calls[0]["output_tokens"] == 5
+    assert recorder.calls[1]["input_tokens"] == 7
+    assert recorder.calls[1]["output_tokens"] == 3
+    assert recorder.calls[0]["outcome"] == "succeeded"
+    # task_id is unique per turn.
+    assert recorder.calls[0]["task_id"] != recorder.calls[1]["task_id"]
+    assert recorder.calls[0]["metadata"] == {"model": "claude-test"}
+
+
+@pytest.mark.asyncio
+async def test_trajectory_recorder_marks_errored_turn(tmp_path: Path):
+    # run_query catches the API failure and surfaces it as an ErrorEvent rather
+    # than propagating, so the turn completes and the recorder still fires with
+    # an "errored" outcome read off the event.
+    recorder = _CapturingRecorder()
+    engine = QueryEngine(
+        api_client=_RaisingApiClient("boom"),
+        tool_registry=ToolRegistry(),
+        permission_checker=PermissionChecker(PermissionSettings(mode=PermissionMode.FULL_AUTO)),
+        cwd=tmp_path,
+        model="claude-test",
+        system_prompt="system",
+        trajectory_recorder=recorder,
+    )
+
+    events = [event async for event in engine.submit_message("go")]
+
+    assert any(isinstance(event, ErrorEvent) for event in events)
+    assert len(recorder.calls) == 1
+    assert recorder.calls[0]["outcome"] == "errored"
+
+
+@pytest.mark.asyncio
+async def test_trajectory_recorder_marks_rate_limited_turn(tmp_path: Path):
+    recorder = _CapturingRecorder()
+    engine = QueryEngine(
+        api_client=_RaisingApiClient("429 rate limit exceeded"),
+        tool_registry=ToolRegistry(),
+        permission_checker=PermissionChecker(PermissionSettings(mode=PermissionMode.FULL_AUTO)),
+        cwd=tmp_path,
+        model="claude-test",
+        system_prompt="system",
+        trajectory_recorder=recorder,
+    )
+
+    async for _ in engine.submit_message("go"):
+        pass
+
+    assert len(recorder.calls) == 1
+    assert recorder.calls[0]["outcome"] == "rate_limited"
+
+
+@pytest.mark.asyncio
+async def test_trajectory_recorded_even_if_session_memory_write_fails(tmp_path: Path, monkeypatch):
+    # The record must survive a failure in the session-memory writes that run
+    # in the same finally block — errored turns often coincide with such issues.
+    recorder = _CapturingRecorder()
+    engine = QueryEngine(
+        api_client=FakeApiClient(
+            [
+                _FakeResponse(
+                    message=ConversationMessage(role="assistant", content=[TextBlock(text="ok")]),
+                    usage=UsageSnapshot(input_tokens=4, output_tokens=2),
+                )
+            ]
+        ),
+        tool_registry=create_default_tool_registry(),
+        permission_checker=PermissionChecker(PermissionSettings(mode=PermissionMode.FULL_AUTO)),
+        cwd=tmp_path,
+        model="claude-test",
+        system_prompt="system",
+        trajectory_recorder=recorder,
+    )
+
+    async def _boom():
+        raise OSError("disk full")
+
+    monkeypatch.setattr(engine, "_update_session_memory", _boom)
+
+    with pytest.raises(OSError):
+        async for _ in engine.submit_message("hi"):
+            pass
+
+    # Recorder ran before the failing memory write.
+    assert len(recorder.calls) == 1
+    assert recorder.calls[0]["input_tokens"] == 4

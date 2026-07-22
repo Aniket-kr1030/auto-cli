@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import Literal
+
+RoutingOutcome = Literal["succeeded", "errored", "rate_limited"]
 
 
 @dataclass(frozen=True)
@@ -26,3 +29,22 @@ class RemainingQuota:
     sampled_at: float
     stale: bool = False
     detail: str = ""
+
+
+@dataclass(frozen=True)
+class RoutingTrajectoryRecord:
+    """One routing decision and how the turn it governed turned out.
+
+    Emitted once per user turn (per ``QueryEngine.submit_message`` call), which
+    is the granularity quota shifts at. This is the rollout record SkillOpt
+    scores when evolving the routing skill.
+    """
+
+    task_id: str
+    chosen_provider: str
+    quotas_at_decision: tuple[RemainingQuota, ...]
+    input_tokens: int
+    output_tokens: int
+    outcome: RoutingOutcome
+    recorded_at: float
+    metadata: dict[str, object] = field(default_factory=dict)

@@ -397,6 +397,8 @@ async def build_runtime(
         for key, value in restore_tool_metadata.items():
             restored_metadata[key] = value
 
+    from openharness.routing.session import build_trajectory_recorder
+
     engine = QueryEngine(
         api_client=resolved_api_client,
         tool_registry=tool_registry,
@@ -415,6 +417,7 @@ async def build_runtime(
         ask_user_prompt=ask_user_prompt,
         hook_executor=hook_executor,
         settings=settings,
+        trajectory_recorder=await build_trajectory_recorder(settings),
         tool_metadata={
             "mcp_manager": mcp_manager,
             "bridge_manager": bridge_manager,

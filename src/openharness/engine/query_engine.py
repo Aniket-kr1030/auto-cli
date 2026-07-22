@@ -2,20 +2,53 @@
 
 from __future__ import annotations
 
+import uuid
 from pathlib import Path
-from typing import AsyncIterator
+from typing import AsyncIterator, Protocol
 
 from openharness.api.client import SupportsStreamingMessages
+from openharness.api.errors import RateLimitFailure
 from openharness.engine.cost_tracker import CostTracker
 from openharness.coordinator.coordinator_mode import get_coordinator_user_context
 from openharness.engine.messages import ConversationMessage, TextBlock, ToolResultBlock, sanitize_conversation_messages
 from openharness.engine.query import AskUserPrompt, PermissionPrompt, QueryContext, remember_user_goal, run_query
-from openharness.engine.stream_events import AssistantTurnComplete, StreamEvent
+from openharness.engine.stream_events import AssistantTurnComplete, ErrorEvent, StreamEvent
 from openharness.config.settings import Settings
 from openharness.hooks import HookEvent, HookExecutor
 from openharness.permissions.checker import PermissionChecker
 from openharness.services.autodream.service import schedule_auto_dream
 from openharness.tools.base import ToolRegistry
+
+
+def _classify_error_outcome(message: str) -> str:
+    """Map an error message to a trajectory outcome.
+
+    A rate-limit signal routes very differently from a generic failure, so the
+    two are distinguished for the training log.
+    """
+    lowered = message.lower()
+    if "429" in lowered or ("rate" in lowered and "limit" in lowered):
+        return "rate_limited"
+    return "errored"
+
+
+class TurnTrajectoryRecorder(Protocol):
+    """Sink for one completed turn's routing outcome.
+
+    Implemented by :class:`openharness.routing.trajectory.RoutingTrajectoryRecorder`,
+    which the routing call site constructs with the chosen provider and observed
+    quota. Kept as a Protocol so the engine has no dependency on ``routing/``.
+    """
+
+    def record_turn(
+        self,
+        *,
+        task_id: str,
+        input_tokens: int,
+        output_tokens: int,
+        outcome: str,
+        metadata: dict[str, object] | None = None,
+    ) -> None: ...
 
 
 class QueryEngine:
@@ -39,6 +72,7 @@ class QueryEngine:
         hook_executor: HookExecutor | None = None,
         tool_metadata: dict[str, object] | None = None,
         settings: Settings | None = None,
+        trajectory_recorder: TurnTrajectoryRecorder | None = None,
     ) -> None:
         self._api_client = api_client
         self._tool_registry = tool_registry
@@ -56,6 +90,7 @@ class QueryEngine:
         self._hook_executor = hook_executor
         self._tool_metadata = tool_metadata or {}
         self._settings = settings
+        self._trajectory_recorder = trajectory_recorder
         self._messages: list[ConversationMessage] = []
         self._cost_tracker = CostTracker()
 
@@ -226,6 +261,14 @@ class QueryEngine:
 
     async def submit_message(self, prompt: str | ConversationMessage) -> AsyncIterator[StreamEvent]:
         """Append a user message and execute the query loop."""
+        # One trajectory record per turn (per call), at the granularity quota
+        # shifts. Accumulate a local per-turn usage subtotal rather than reading
+        # CostTracker.total, which is a running *session* sum that would
+        # double-count once a later turn records too.
+        turn_task_id = uuid.uuid4().hex
+        turn_input_tokens = 0
+        turn_output_tokens = 0
+        turn_outcome = "succeeded"
         user_message = (
             prompt
             if isinstance(prompt, ConversationMessage)
@@ -269,10 +312,38 @@ class QueryEngine:
             async for event, usage in run_query(context, query_messages):
                 if isinstance(event, AssistantTurnComplete):
                     self._messages = list(query_messages)
+                if isinstance(event, ErrorEvent):
+                    # run_query catches API failures and surfaces them as an
+                    # ErrorEvent instead of raising, so the outcome has to be
+                    # read off the event, not only off a propagating exception.
+                    turn_outcome = _classify_error_outcome(event.message)
                 if usage is not None:
                     self._cost_tracker.add(usage)
+                    turn_input_tokens += usage.input_tokens
+                    turn_output_tokens += usage.output_tokens
                 yield event
+        except RateLimitFailure:
+            turn_outcome = "rate_limited"
+            raise
+        except BaseException:
+            turn_outcome = "errored"
+            raise
         finally:
+            # Record the turn first, so a failure in the session-memory writes
+            # below can't skip it — errored/rate_limited turns are exactly the
+            # data most worth not dropping. Telemetry only; never perturb the
+            # turn's result.
+            if self._trajectory_recorder is not None:
+                try:
+                    self._trajectory_recorder.record_turn(
+                        task_id=turn_task_id,
+                        input_tokens=turn_input_tokens,
+                        output_tokens=turn_output_tokens,
+                        outcome=turn_outcome,
+                        metadata={"model": self._model},
+                    )
+                except Exception:  # noqa: BLE001 - recorder must not break streaming
+                    pass
             await self._update_session_memory()
             await self._extract_durable_memories()
             self._schedule_auto_dream()
