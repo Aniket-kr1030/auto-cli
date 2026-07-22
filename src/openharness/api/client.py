@@ -23,6 +23,7 @@ from openharness.auth.external import (
     claude_oauth_headers,
     get_claude_code_session_id,
 )
+from openharness.api.rate_limit import record_rate_limit_headers
 from openharness.api.usage import UsageSnapshot
 from openharness.engine.messages import ConversationMessage, assistant_message_from_api
 
@@ -235,6 +236,13 @@ class AnthropicApiClient:
         try:
             stream_api = self._client.beta.messages if self._claude_oauth else self._client.messages
             async with stream_api.stream(**params) as stream:
+                # Remaining-quota headroom is only reported on live response headers,
+                # so capture it here for routing's quota probes. Best-effort: never
+                # let header capture break the request.
+                try:
+                    record_rate_limit_headers("anthropic", stream.response.headers)
+                except Exception:  # noqa: BLE001 - diagnostics only, must not break streaming
+                    pass
                 async for event in stream:
                     if getattr(event, "type", None) != "content_block_delta":
                         continue
