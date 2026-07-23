@@ -35,3 +35,9 @@ react_tui_smoke.txt
 .DS_Store
 Thumbs.db
 uv.lock
+
+# spokes-ai-humanism generated artifacts (architecture-shape linter)
+spokes-graph.html
+spokes-graph.mmd
+spokes-graph.dot
+spokes-report.json

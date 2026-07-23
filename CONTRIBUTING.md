@@ -42,6 +42,32 @@ cd frontend/terminal
 npx tsc --noEmit
 ```
 
+Architecture-shape check for the `routing/` module (optional, dev-only — needs Node/npm, which
+CI's Python jobs do not currently set up, so this is not yet a CI gate):
+
+```bash
+npm install --no-save spokes-ai-humanism   # the `spokes` CLI (package name differs from the bin)
+npx spokes check                            # enforces hub/spoke import rules on src/openharness/routing (see spokes.config.json)
+```
+
+[`spokes`](https://github.com/Aniket-kr1030/spokes) is a deterministic, zero-network dependency-shape
+linter: it keeps the new `routing/` subsystem's import graph legible (each file a hub or a spoke, no
+cycles). `npx spokes graph` renders `spokes-graph.html` if you want to see the shape.
+
+### Code comprehension (optional): Graphify
+
+For navigating this codebase with an AI assistant, [`graphify`](https://github.com/safishamsi/graphify)
+builds a queryable knowledge graph (functions, calls, imports, inheritance) and registers itself as a
+`/graphify` skill for Claude Code, Codex, and Gemini CLI. OpenHarness's user-skill loader already scans
+`~/.claude/skills`, so an installed Graphify skill is discovered automatically:
+
+```bash
+pip install graphifyy && graphify install   # note: the PyPI package is `graphifyy`
+```
+
+Unlike `spokes` (which is a zero-network gate), Graphify makes model API calls for non-code content
+(docs, images, PDFs); code parsing itself is local. It is a comprehension aid, not a validation gate.
+
 ## Pull request expectations
 
 - Keep PRs scoped. Small, reviewable changes merge faster than broad rewrites.

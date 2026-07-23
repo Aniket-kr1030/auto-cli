@@ -1,0 +1,17 @@
+{
+  "$schema": "./node_modules/spokes-ai-humanism/schema.json",
+  "include": ["src/openharness/routing/**/*.py"],
+  "exclude": ["**/__pycache__/**"],
+  "roles": [
+    { "glob": "src/openharness/routing/session.py", "role": "hub" },
+    { "glob": "src/openharness/routing/skillopt_trigger.py", "role": "hub" },
+    { "glob": "src/openharness/routing/quota.py", "role": "hub" },
+    { "glob": "src/openharness/routing/__init__.py", "role": "hub" },
+    { "glob": "src/openharness/routing/types.py", "role": "spoke" },
+    { "glob": "src/openharness/routing/decision.py", "role": "spoke" }
+  ],
+  "defaultRole": "unmarked",
+  "strictCycles": true,
+  "singleExport": "off",
+  "typeOnlyEdges": "ignore"
+}
