@@ -312,7 +312,13 @@ def test_openai_client_init_passes_timeout(monkeypatch):
     monkeypatch.setattr("openharness.api.openai_client.AsyncOpenAI", _StubAsyncOpenAI)
     OpenAICompatibleClient(api_key="test-key", timeout=45.0)
 
-    assert captured["timeout"] == 45.0
+    # Timeout is wrapped in an httpx.Timeout (long read budget for slow local
+    # models, bounded connect) — the requested value is the read timeout.
+    import httpx
+
+    assert isinstance(captured["timeout"], httpx.Timeout)
+    assert captured["timeout"].read == 45.0
+    assert captured["timeout"].connect == 60.0
 
 
 def test_openai_client_uses_bearer_authorization_header():

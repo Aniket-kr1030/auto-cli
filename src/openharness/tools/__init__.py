@@ -98,10 +98,35 @@ def create_default_tool_registry(mcp_manager=None) -> ToolRegistry:
     return registry
 
 
+def create_compact_tool_registry(mcp_manager=None) -> ToolRegistry:
+    """Return a lightweight tool registry containing core tools for local or low-context models."""
+    registry = ToolRegistry()
+    for tool in (
+        BashTool(),
+        AskUserQuestionTool(),
+        FileReadTool(),
+        FileWriteTool(),
+        FileEditTool(),
+        GlobTool(),
+        GrepTool(),
+        SkillTool(),
+        WebFetchTool(),
+        WebSearchTool(),
+        TodoWriteTool(),
+    ):
+        registry.register(tool)
+    if mcp_manager is not None:
+        registry.register(ListMcpResourcesTool(mcp_manager))
+        registry.register(ReadMcpResourceTool(mcp_manager))
+    return registry
+
+
+
 __all__ = [
     "BaseTool",
     "ToolExecutionContext",
     "ToolRegistry",
     "ToolResult",
     "create_default_tool_registry",
+    "create_compact_tool_registry",
 ]

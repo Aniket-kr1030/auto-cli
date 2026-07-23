@@ -19,7 +19,7 @@ from openharness.commands import MemoryCommandBackend
 from openharness.config.settings import CLAUDE_MODEL_ALIAS_OPTIONS, resolve_model_setting
 from openharness.bridge import get_bridge_manager
 from openharness.coordinator.coordinator_mode import is_coordinator_mode
-from openharness.engine.messages import ConversationMessage, ImageBlock, TextBlock
+from openharness.engine.messages import ContentBlock, ConversationMessage, ImageBlock, TextBlock
 from openharness.themes import list_themes
 from openharness.engine.stream_events import (
     AssistantTextDelta,
@@ -731,6 +731,7 @@ class ReactBackendHost:
         elif provider_name == "gemini":
             families.extend(
                 [
+                    ("gemini-3.6-flash", "Gemini 3.6 Flash"),
                     ("gemini-2.5-pro", "Gemini Pro"),
                     ("gemini-2.5-flash", "Gemini Flash"),
                 ]
@@ -785,8 +786,8 @@ class ReactBackendHost:
 
     def _current_permission_mode(self) -> str:
         if self._bundle is None:
-            return str(self._config.permission_mode or "")
-        return str(self._bundle.app_state.get().permission_mode or "")
+            return self._config.permission_mode or ""
+        return self._bundle.app_state.get().permission_mode or ""
 
     async def _ask_edit_approval(self, path: str, diff: str, added: int, removed: int) -> str:
         if self._edit_always_approved or self._current_permission_mode() == "full_auto":
@@ -860,7 +861,7 @@ def _build_user_message_with_images(
 ) -> ConversationMessage | None:
     if not images:
         return None
-    content = [TextBlock(text=line or "Please analyze the attached image.")]
+    content: list[ContentBlock] = [TextBlock(text=line or "Please analyze the attached image.")]
     content.extend(
         ImageBlock(
             media_type=image.media_type,

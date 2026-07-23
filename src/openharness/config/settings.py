@@ -224,14 +224,21 @@ def default_provider_profiles() -> dict[str, ProviderProfile]:
             auth_source="codex_subscription",
             default_model="gpt-5.4",
         ),
+        "lmstudio": ProviderProfile(
+            label="LM Studio (local)",
+            provider="lmstudio",
+            api_format="openai",
+            auth_source="lmstudio_local",
+            default_model="local-model",
+            base_url="http://localhost:1234/v1",
+            context_window_tokens=8192,
+        ),
         "antigravity-subscription": ProviderProfile(
             label="Antigravity Subscription",
             provider="google_antigravity",
             api_format="openai",
             auth_source="antigravity_subscription",
-            # Cloud Code Assist serves gemini-2.5-pro / gemini-2.5-flash (verified
-            # live 2026-07-24); agy's own gemini-3.x aliases 404 on the serving API.
-            default_model="gemini-2.5-pro",
+            default_model="gemini-3-flash",
         ),
         "copilot": ProviderProfile(
             label="GitHub Copilot",
@@ -371,6 +378,7 @@ def auth_source_provider_name(auth_source: str) -> str:
         "claude_subscription": "anthropic_claude",
         "antigravity_subscription": "google_antigravity",
         "copilot_oauth": "copilot",
+        "lmstudio_local": "lmstudio",
         "dashscope_api_key": "dashscope",
         "bedrock_api_key": "bedrock",
         "vertex_api_key": "vertex",
@@ -430,6 +438,8 @@ def default_auth_source_for_provider(provider: str, api_format: str | None = Non
         return "claude_subscription"
     if provider == "openai_codex":
         return "codex_subscription"
+    if provider == "lmstudio":
+        return "lmstudio_local"
     if provider == "google_antigravity":
         return "antigravity_subscription"
     if provider == "copilot":
@@ -775,6 +785,8 @@ class Settings(BaseModel):
         profile_name, profile = self.resolve_profile()
         provider = profile.provider.strip()
         auth_source = profile.auth_source.strip() or default_auth_source_for_provider(provider, profile.api_format)
+        if auth_source == "lmstudio_local":
+            return ResolvedAuth(provider=provider or "lmstudio", auth_kind="api_key", value="lm-studio", source="local:lmstudio", state="configured")
         if auth_source in {"codex_subscription", "claude_subscription", "antigravity_subscription"}:
             env_auth_token = os.environ.get("ANTHROPIC_AUTH_TOKEN", "").strip()
             if auth_source == "claude_subscription" and env_auth_token:

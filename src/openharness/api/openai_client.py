@@ -7,10 +7,12 @@ import json
 import logging
 import os
 import re
-from typing import Any, AsyncIterator
+from typing import Any, AsyncIterator, Sequence, cast
+from uuid import uuid4
 from urllib.parse import urlsplit, urlunsplit
 
-from openai import AsyncOpenAI
+import httpx
+from openai import AsyncOpenAI, AsyncStream
 
 from openharness.api.client import (
     ApiMessageCompleteEvent,
@@ -126,7 +128,7 @@ def _convert_messages_to_openai(
     return openai_messages
 
 
-def _convert_user_content_to_openai(blocks: list[ContentBlock]) -> str | list[dict[str, Any]]:
+def _convert_user_content_to_openai(blocks: Sequence[ContentBlock]) -> str | list[dict[str, Any]]:
     """Convert user text/image blocks into OpenAI chat content."""
     has_image = any(isinstance(block, ImageBlock) for block in blocks)
     if not has_image:
@@ -264,7 +266,14 @@ class OpenAICompatibleClient:
     so it can be used as a drop-in replacement in the agent loop.
     """
 
-    def __init__(self, api_key: str, *, base_url: str | None = None, timeout: float | None = None) -> None:
+    def __init__(
+        self,
+        api_key: str,
+        *,
+        base_url: str | None = None,
+        timeout: float | None = None,
+        local_code_tool_fallback: bool = False,
+    ) -> None:
         kwargs: dict[str, Any] = {
             "api_key": api_key,
             "default_headers": {"Authorization": f"Bearer {api_key}"},
@@ -272,8 +281,13 @@ class OpenAICompatibleClient:
         normalized_base_url = _normalize_openai_base_url(base_url)
         if normalized_base_url:
             kwargs["base_url"] = normalized_base_url
-        if timeout is not None:
-            kwargs["timeout"] = timeout
+        client_timeout = timeout if timeout is not None else 600.0
+        kwargs["timeout"] = httpx.Timeout(client_timeout, connect=60.0)
+        # Opt-in heuristic: turn a bare code block beside a filename into a
+        # write_file call. Only safe for local/low-capability models that can't
+        # emit native tool calls — off by default so it can't fabricate file
+        # writes for a normal provider answering with example code.
+        self._local_code_tool_fallback = local_code_tool_fallback
         self._client = AsyncOpenAI(**kwargs)
 
     async def close(self) -> None:
@@ -320,7 +334,6 @@ class OpenAICompatibleClient:
         params: dict[str, Any] = {
             "model": request.model,
             "messages": openai_messages,
-            "stream": True,
             "stream_options": {"include_usage": True},
         }
         params.update(_token_limit_param_for_model(request.model, request.max_tokens))
@@ -341,7 +354,8 @@ class OpenAICompatibleClient:
         # Buffer to strip inline <think>…</think> blocks across streaming chunks.
         _think_buf = ""
 
-        stream = await self._client.chat.completions.create(**params)
+        raw_response = await self._client.chat.completions.create(stream=True, **params)
+        stream = cast(AsyncStream[Any], raw_response)
         async for chunk in stream:
             if not chunk.choices:
                 # Usage-only chunk (some providers send this at the end)
@@ -397,6 +411,17 @@ class OpenAICompatibleClient:
                     "output_tokens": chunk.usage.completion_tokens or 0,
                 }
 
+        # Fallback text tool extraction for models that output tool calls in text
+        if not collected_tool_calls and collected_content:
+            cleaned_text, text_tools = _extract_text_tool_calls(
+                collected_content,
+                allow_code_block_fallback=self._local_code_tool_fallback,
+            )
+            if text_tools:
+                collected_content = cleaned_text
+                for idx, tt in enumerate(text_tools):
+                    collected_tool_calls[idx] = tt
+
         # Build the final ConversationMessage
         content: list[ContentBlock] = []
         if collected_content:
@@ -408,7 +433,7 @@ class OpenAICompatibleClient:
             if not tc["name"]:
                 continue
             try:
-                args = json.loads(tc["arguments"])
+                args = json.loads(tc["arguments"]) if isinstance(tc["arguments"], str) else tc["arguments"]
             except (json.JSONDecodeError, TypeError):
                 args = {}
             content.append(ToolUseBlock(
@@ -445,7 +470,7 @@ class OpenAICompatibleClient:
     @staticmethod
     def _translate_error(exc: Exception) -> OpenHarnessApiError:
         status = getattr(exc, "status_code", None)
-        msg = str(exc)
+        msg = getattr(exc, "message", None) or str(exc) or repr(exc)
         if status == 401 or status == 403:
             return AuthenticationFailure(msg)
         if status == 429:
@@ -482,3 +507,95 @@ def _strip_think_blocks(buf: str) -> tuple[str, str]:
             return cleaned[:-prefix_len], cleaned[-prefix_len:]
 
     return cleaned, ""
+
+
+def _extract_text_tool_calls(
+    text: str, *, allow_code_block_fallback: bool = False
+) -> tuple[str, list[dict[str, Any]]]:
+    """Extract tool calls embedded as text/JSON/XML from local or low-capability models.
+
+    Patterns 1 and 2 (explicit ``<tool_call>`` markers and JSON objects that name
+    a tool) are precise and always run. Pattern 3 — treating a bare code block
+    beside a filename as a ``write_file`` — is a lossy heuristic that can misfire
+    on a normal answer containing example code, so it only runs when
+    ``allow_code_block_fallback`` is set (local/low-capability models).
+    """
+    extracted: list[dict[str, Any]] = []
+    cleaned_text = text
+
+    # Pattern 1: <tool_call>...</tool_call> XML tags
+    xml_matches = list(re.finditer(r"<tool_call>\s*([\s\S]*?)\s*</tool_call>", text, re.IGNORECASE))
+    for m in xml_matches:
+        full_match = m.group(0)
+        body = m.group(1).strip()
+        try:
+            data = json.loads(body)
+            if isinstance(data, dict) and "name" in data:
+                name = str(data["name"]).strip()
+                args_val = data.get("input") or data.get("arguments") or data.get("parameters") or {}
+                if isinstance(args_val, str):
+                    try:
+                        args_val = json.loads(args_val)
+                    except Exception:
+                        args_val = {}
+                extracted.append({
+                    "id": f"call_xml_{len(extracted) + 1}_{uuid4().hex[:6]}",
+                    "name": name,
+                    "arguments": json.dumps(args_val) if isinstance(args_val, dict) else str(args_val),
+                })
+                cleaned_text = cleaned_text.replace(full_match, "").strip()
+        except Exception:
+            pass
+
+    if extracted:
+        return cleaned_text, extracted
+
+    # Pattern 2: ```json ... ``` code blocks containing "name" and tool args
+    codeblock_matches = list(re.finditer(r"```(?:json)?\s*(\{[\s\S]*?\})\s*```", text, re.IGNORECASE))
+    for m in codeblock_matches:
+        full_match = m.group(0)
+        body = m.group(1).strip()
+        try:
+            data = json.loads(body)
+            if isinstance(data, dict) and "name" in data and ("input" in data or "arguments" in data or "parameters" in data):
+                name = str(data["name"]).strip()
+                args_val = data.get("input") or data.get("arguments") or data.get("parameters") or {}
+                if isinstance(args_val, str):
+                    try:
+                        args_val = json.loads(args_val)
+                    except Exception:
+                        args_val = {}
+                extracted.append({
+                    "id": f"call_json_{len(extracted) + 1}_{uuid4().hex[:6]}",
+                    "name": name,
+                    "arguments": json.dumps(args_val) if isinstance(args_val, dict) else str(args_val),
+                })
+                cleaned_text = cleaned_text.replace(full_match, "").strip()
+        except Exception:
+            pass
+
+    if extracted:
+        return cleaned_text, extracted
+
+    # Pattern 3: Code blocks with filename mentions in text (e.g. saved in "game.py" + ```python ... ```)
+    # Gated: lossy heuristic, only for local/low-capability models.
+    if not allow_code_block_fallback:
+        return cleaned_text, extracted
+    code_file_matches = list(re.finditer(r"```([a-zA-Z0-9_\-+]+)?\n([\s\S]+?)\n```", text))
+    for m in code_file_matches:
+        full_match = m.group(0)
+        code_content = m.group(2)
+        # Search surrounding text for a filename like "game.py", 'index.html', etc.
+        file_match = re.search(r"[\"'\s`]([a-zA-Z0-9_\-\/]+\.(?:py|js|html|css|sh|json|md|txt))[\"'\s`:]", text)
+        if file_match:
+            filename = file_match.group(1).lstrip("/")
+            extracted.append({
+                "id": f"call_code_{len(extracted) + 1}_{uuid4().hex[:6]}",
+                "name": "write_file",
+                "arguments": json.dumps({"path": filename, "content": code_content}),
+            })
+            cleaned_text = cleaned_text.replace(full_match, "").strip()
+            break
+
+    return cleaned_text, extracted
+

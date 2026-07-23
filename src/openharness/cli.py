@@ -10,7 +10,7 @@ import sys
 from contextlib import redirect_stderr
 from io import StringIO
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional, cast
 from urllib.parse import urlparse
 
 import typer
@@ -58,7 +58,7 @@ def _schema_argument_preview(tool_schema: dict[str, object]) -> dict[str, object
         return {"required_args": [], "optional_args": []}
     required_raw = input_schema.get("required")
     required = (
-        sorted(str(name) for name in required_raw if isinstance(name, str))
+        sorted(name for name in required_raw if isinstance(name, str))
         if isinstance(required_raw, list)
         else []
     )
@@ -253,10 +253,10 @@ def _candidate_entry(name: str, description: str, *, score: int, reasons: list[s
 def _recommend_preview_candidates(
     prompt: str | None,
     *,
-    skills: list[object],
-    tool_schemas: list[dict[str, object]],
-    command_entries: list[dict[str, object]],
-) -> dict[str, list[dict[str, object]]]:
+    skills: list[Any],
+    tool_schemas: list[dict[str, Any]],
+    command_entries: list[dict[str, Any]],
+) -> dict[str, Any]:
     if not prompt:
         return {"skills": [], "tools": [], "commands": []}
     stripped = prompt.strip()
@@ -283,8 +283,10 @@ def _recommend_preview_candidates(
 
     tool_matches: list[dict[str, object]] = []
     for tool in tool_schemas:
-        optional = ", ".join(str(item) for item in tool.get("optional_args") or [])
-        required = ", ".join(str(item) for item in tool.get("required_args") or [])
+        opt_raw = tool.get("optional_args")
+        req_raw = tool.get("required_args")
+        optional = ", ".join(str(item) for item in opt_raw) if isinstance(opt_raw, (list, tuple)) else ""
+        required = ", ".join(str(item) for item in req_raw) if isinstance(req_raw, (list, tuple)) else ""
         score, reasons = _score_candidate_match(
             stripped,
             str(tool.get("name") or ""),
@@ -304,11 +306,13 @@ def _recommend_preview_candidates(
 
     command_matches: list[dict[str, object]] = []
     for command in command_entries:
+        behavior_val = command.get("behavior")
+        detail_val = str(behavior_val.get("detail") or "") if isinstance(behavior_val, dict) else ""
         score, reasons = _score_candidate_match(
             stripped,
             str(command.get("name") or ""),
             str(command.get("description") or ""),
-            str(command.get("behavior", {}).get("detail") or ""),
+            detail_val,
         )
         if score >= 8:
             command_matches.append(
@@ -323,18 +327,19 @@ def _recommend_preview_candidates(
     skill_matches.sort(key=lambda entry: (-int(entry["score"]), str(entry["name"])))
     tool_matches.sort(key=lambda entry: (-int(entry["score"]), str(entry["name"])))
     command_matches.sort(key=lambda entry: (-int(entry["score"]), str(entry["name"])))
+
     return {
-        "skills": skill_matches[:5],
-        "tools": tool_matches[:8],
-        "commands": command_matches[:5],
+        "skills": skill_matches,
+        "tools": tool_matches,
+        "commands": command_matches,
     }
 
 
 def _evaluate_dry_run_readiness(
     *,
     prompt: str | None,
-    entrypoint: dict[str, object],
-    validation: dict[str, object],
+    entrypoint: dict[str, Any],
+    validation: dict[str, Any],
 ) -> dict[str, object]:
     level = "ready"
     reasons: list[str] = []
@@ -357,7 +362,8 @@ def _evaluate_dry_run_readiness(
             reasons.append("Runtime client resolution failed. Interactive commands may still work, but model execution would fail.")
             next_actions.append("If you expect a model call later, fix authentication or provider profile configuration first.")
 
-    mcp_errors = int(validation.get("mcp_errors") or 0)
+    mcp_raw = validation.get("mcp_errors")
+    mcp_errors = int(cast(Any, mcp_raw)) if isinstance(mcp_raw, (int, str)) else 0
     if mcp_errors > 0 and level != "blocked":
         level = "warning"
         reasons.append(f"{mcp_errors} configured MCP server(s) have obvious configuration errors.")
@@ -406,7 +412,7 @@ def _build_dry_run_preview(
     api_format: str | None,
     permission_mode: str | None,
     effort: str | None = None,
-) -> dict[str, object]:
+) -> dict[str, Any]:
     from openharness.api.provider import auth_status, detect_provider
     from openharness.commands import create_default_command_registry
     from openharness.config import get_config_file_path, load_settings
@@ -1053,9 +1059,10 @@ def autopilot_list_cmd(
 ) -> None:
     """List repo autopilot cards."""
     from openharness.autopilot import RepoAutopilotStore
+    from typing import Any, cast
 
     store = RepoAutopilotStore(cwd)
-    cards = store.list_cards(status=status) if status else store.list_cards()
+    cards = store.list_cards(status=cast(Any, status)) if status else store.list_cards()
     if not cards:
         print("No autopilot cards.")
         return
@@ -1075,6 +1082,7 @@ def autopilot_add_cmd(
 ) -> None:
     """Add one repo autopilot card."""
     from openharness.autopilot import RepoAutopilotStore
+    from typing import Any, cast
 
     source_map = {
         "idea": "manual_idea",
@@ -1094,7 +1102,7 @@ def autopilot_add_cmd(
         print(f"Unknown source kind: {source}", file=sys.stderr)
         raise typer.Exit(1)
     store = RepoAutopilotStore(cwd)
-    card, created = store.enqueue_card(source_kind=source_kind, title=title, body=body)
+    card, created = store.enqueue_card(source_kind=cast(Any, source_kind), title=title, body=body)
     state = "Queued" if created else "Refreshed"
     print(f"{state} {card.id} (score={card.score}): {card.title}")
 
@@ -1528,7 +1536,7 @@ def _confirm_prompt(message: str, *, default: bool = False) -> bool:
         if result is None:
             raise typer.Abort()
         return bool(result)
-    return bool(typer.confirm(message, default=default))
+    return typer.confirm(message, default=default)
 
 
 def _select_from_menu(
@@ -1867,10 +1875,9 @@ def _maybe_update_default_model_for_provider(provider: str) -> None:
         target_model = "gpt-5.4"
     elif provider == "anthropic_claude" and not model.startswith("claude-"):
         target_model = "sonnet"
-    elif provider == "google_antigravity" and not model.startswith("gemini-2."):
-        # Cloud Code Assist serves gemini-2.5-* (verified live); agy's gemini-3.x
-        # aliases 404 on the serving API, so normalize to a valid default.
-        target_model = "gemini-2.5-pro"
+    elif provider == "google_antigravity" and not model.startswith("gemini-"):
+        # Antigravity is used flash-only (verified: gemini-3-flash).
+        target_model = "gemini-3-flash"
     if not target_model:
         return
     manager.update_profile(profile_name, default_model=target_model, last_model=target_model)
@@ -1948,6 +1955,41 @@ def _login_provider(provider: str) -> None:
     print(f"Unknown provider: {provider!r}. Known: {', '.join(_PROVIDER_LABELS)}", file=sys.stderr)
     raise typer.Exit(1)
 
+
+@app.command("lmstudio")
+def lmstudio_cli(
+    prompt: str = typer.Argument(..., help="The prompt to send to the LM Studio model."),
+    model: Optional[str] = typer.Option(None, "--model", help="The model name to use."),
+    base_url: Optional[str] = typer.Option(None, "--base-url", help="The base URL of the LM Studio server."),
+) -> None:
+    """Run the agent on a local LM Studio model."""
+    import asyncio
+    from openharness.api.lmstudio import default_lmstudio_base_url, detect_loaded_model, LMStudioUnavailableError
+    from openharness.ui.app import run_print_mode
+
+    url = base_url or default_lmstudio_base_url()
+    
+    if not model:
+        try:
+            model = detect_loaded_model(base_url=url)
+            sys.stderr.write(f"Using LM Studio model: {model}\n")
+        except LMStudioUnavailableError as e:
+            sys.stderr.write(str(e) + "\n")
+            raise typer.Exit(1)
+            
+    try:
+        asyncio.run(
+            run_print_mode(
+                prompt=prompt,
+                active_profile="lmstudio",
+                model=model,
+                base_url=url,
+                permission_mode="full_auto",
+            )
+        )
+    except Exception as e:
+        sys.stderr.write(f"Error running LM Studio agent: {e}\n")
+        raise typer.Exit(1)
 
 @app.command("setup")
 def setup_cmd(

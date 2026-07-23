@@ -189,6 +189,7 @@ async def run_print_mode(
     api_client: SupportsStreamingMessages | None = None,
     permission_mode: str | None = None,
     max_turns: int | None = None,
+    active_profile: str | None = None,
 ) -> None:
     """Non-interactive mode: submit prompt, stream output, exit."""
     from openharness.engine.stream_events import (
@@ -208,6 +209,7 @@ async def run_print_mode(
         return ""
 
     bundle = await build_runtime(
+        active_profile=active_profile,
         prompt=prompt,
         cwd=cwd,
         model=model,

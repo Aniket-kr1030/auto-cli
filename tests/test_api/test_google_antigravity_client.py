@@ -52,12 +52,13 @@ async def _collect(client, request):
 @pytest.mark.parametrize(
     "model,expected",
     [
+        ("gemini-3-flash", "gemini-3-flash"),
         ("gemini-2.5-flash", "gemini-2.5-flash"),
-        ("gemini-2.5-pro", "gemini-2.5-pro"),
-        ("gemini-3.1-pro-high", "gemini-2.5-pro"),   # agy alias -> capable default
-        ("gemini-3.6-flash-high", "gemini-2.5-flash"),
-        ("claude-sonnet-4-6", "gemini-2.5-pro"),      # leaked Claude alias
-        ("", "gemini-2.5-pro"),
+        ("gemini-2.5-pro", "gemini-3-flash"),         # flash-only: pro -> flash
+        ("gemini-3.1-pro-high", "gemini-3-flash"),    # agy alias -> default flash
+        ("gemini-3.6-flash-high", "gemini-3-flash"),  # strips -high, unknown -> default
+        ("claude-sonnet-4-6", "gemini-3-flash"),      # leaked Claude alias
+        ("", "gemini-3-flash"),
     ],
 )
 def test_normalize_model(model, expected):
@@ -88,7 +89,7 @@ async def test_builds_envelope_and_parses_text():
     assert captured["url"].endswith(":generateContent")
     body = captured["body"]
     assert body["project"] == "proj-123"
-    assert body["model"] == "gemini-2.5-pro"  # normalized
+    assert body["model"] == "gemini-3-flash"  # normalized (flash-only)
     assert body["request"]["contents"] == [{"role": "user", "parts": [{"text": "hi"}]}]
     assert body["request"]["systemInstruction"] == {"parts": [{"text": "Be terse."}]}
     assert body["request"]["generationConfig"]["maxOutputTokens"] == 256

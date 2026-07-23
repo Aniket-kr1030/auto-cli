@@ -69,8 +69,7 @@ _LOAD_METADATA = {
         "pluginType": "GEMINI",
     }
 }
-_DEFAULT_MODEL = "gemini-2.5-flash"
-_DEFAULT_PRO_MODEL = "gemini-2.5-pro"
+_DEFAULT_MODEL = "gemini-3-flash"
 _MAX_RETRIES = 3
 _BASE_DELAY = 1.0
 _MAX_DELAY = 20.0
@@ -78,13 +77,14 @@ _RETRYABLE_STATUS = {429, 500, 502, 503, 504}
 # Reasoning-effort suffixes agy appends to its model aliases; Cloud Code Assist
 # wants the bare model id.
 _EFFORT_SUFFIXES = ("-high", "-medium", "-low")
-# Cloud Code Assist only serves these model ids today (verified live 2026-07-24);
-# agy's own aliases (gemini-3.x, *-high/-low) 404, so unknowns are mapped by kind.
-_KNOWN_MODELS = frozenset({"gemini-2.5-pro", "gemini-2.5-flash"})
+# Antigravity is used flash-only here (verified working: gemini-3-flash). Any
+# other id — pro variants, agy's *-high/-low aliases, leaked Claude names —
+# normalizes to the default flash model so a request never 404s.
+_KNOWN_MODELS = frozenset({"gemini-3-flash", "gemini-2.5-flash"})
 
 
 def normalize_antigravity_model(model: str) -> str:
-    """Map an agy-style / Claude model alias to a valid Cloud Code Assist model id."""
+    """Map an agy-style / Claude model alias to a served Cloud Code Assist flash id."""
     name = (model or "").strip()
     for suffix in _EFFORT_SUFFIXES:
         if name.endswith(suffix):
@@ -92,12 +92,7 @@ def normalize_antigravity_model(model: str) -> str:
             break
     if name in _KNOWN_MODELS:
         return name
-    lowered = name.lower()
-    if "flash" in lowered or "haiku" in lowered:
-        return _DEFAULT_MODEL
-    # Everything else (Claude aliases, gemini-3.x pro variants agy exposes, etc.)
-    # maps to the capable default so a stale/unknown id never 404s the request.
-    return _DEFAULT_PRO_MODEL
+    return _DEFAULT_MODEL
 
 
 class GoogleAntigravityApiClient:

@@ -6,7 +6,7 @@ import json
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Awaitable, Callable, Iterable
+from typing import Any, Awaitable, Callable, Iterable, cast
 
 from openharness.api.client import AnthropicApiClient, SupportsStreamingMessages
 from openharness.api.codex_client import CodexApiClient
@@ -16,6 +16,7 @@ from openharness.api.provider import auth_status, detect_provider
 from openharness.bridge import get_bridge_manager
 from openharness.commands import (
     CommandContext,
+    CommandRegistry,
     CommandResult,
     MemoryCommandBackend,
     create_default_command_registry,
@@ -40,7 +41,7 @@ from openharness.plugins import load_plugins
 from openharness.prompts import build_runtime_system_prompt
 from openharness.state import AppState, AppStateStore
 from openharness.services.session_backend import DEFAULT_SESSION_BACKEND, SessionBackend
-from openharness.tools import ToolRegistry, create_default_tool_registry
+from openharness.tools import ToolRegistry, create_default_tool_registry, create_compact_tool_registry
 from openharness.keybindings import load_keybindings
 
 PermissionPrompt = Callable[[str, str], Awaitable[bool]]
@@ -128,7 +129,7 @@ class RuntimeBundle:
     app_state: AppStateStore
     hook_executor: HookExecutor
     engine: QueryEngine
-    commands: object
+    commands: CommandRegistry
     external_api_client: bool
     enforce_max_turns: bool = True
     session_id: str = ""
@@ -236,10 +237,14 @@ def _resolve_api_client_from_settings(settings) -> SupportsStreamingMessages:
         )
     if settings.api_format in ("openai", "openai_compat"):
         auth = _safe_resolve_auth()
+        is_local_model = settings.active_profile == "lmstudio" or bool(
+            settings.context_window_tokens and settings.context_window_tokens <= 16384
+        )
         return OpenAICompatibleClient(
             api_key=auth.value,
             base_url=settings.base_url,
             timeout=settings.timeout,
+            local_code_tool_fallback=is_local_model,
         )
     auth = _safe_resolve_auth()
     return AnthropicApiClient(
@@ -331,7 +336,10 @@ async def build_runtime(
         resolved_api_client = _resolve_api_client_from_settings(settings)
     mcp_manager = McpClientManager(load_mcp_server_configs(settings, plugins))
     await mcp_manager.connect_all()
-    tool_registry = create_default_tool_registry(mcp_manager)
+    if settings.active_profile == "lmstudio" or (settings.context_window_tokens and settings.context_window_tokens <= 16384):
+        tool_registry = create_compact_tool_registry(mcp_manager)
+    else:
+        tool_registry = create_default_tool_registry(mcp_manager)
     # Register plugin-provided tools
     for plugin in plugins:
         if plugin.enabled and plugin.tools:
@@ -386,7 +394,7 @@ async def build_runtime(
 
     session_id = uuid4().hex[:12]
 
-    restored_metadata = {
+    restored_metadata: dict[str, Any] = {
         "permission_mode": settings.permission.mode.value,
         "read_file_state": [],
         "invoked_skills": [],
@@ -427,7 +435,7 @@ async def build_runtime(
         ask_user_prompt=ask_user_prompt,
         hook_executor=hook_executor,
         settings=settings,
-        trajectory_recorder=await build_trajectory_recorder(settings),
+        trajectory_recorder=cast(Any, await build_trajectory_recorder(settings)),
         tool_metadata={
             "mcp_manager": mcp_manager,
             "bridge_manager": bridge_manager,
