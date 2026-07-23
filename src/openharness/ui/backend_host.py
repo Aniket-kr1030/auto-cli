@@ -743,6 +743,14 @@ class ReactBackendHost:
                     ("MiniMax-M2.7-highspeed", "MiniMax fast"),
                 ]
             )
+        elif provider_name == "deepseek":
+            families.extend(
+                [
+                    ("deepseek-v4-flash", "DeepSeek V4 Flash"),
+                    ("deepseek-chat", "DeepSeek chat"),
+                    ("deepseek-reasoner", "DeepSeek reasoner"),
+                ]
+            )
 
         seen: set[str] = set()
         options: list[dict[str, object]] = []
