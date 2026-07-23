@@ -153,6 +153,12 @@ OpenHarness is an open-source Python implementation designed for **researchers, 
 
 ## 📰 What's New
 
+- **2026-07-24** 🔀 **v0.2.0** — Usage-aware dual-CLI routing:
+  - New `routing/` subsystem picks between CLI-subscription backends by *remaining quota* — Antigravity (Google's `agy` CLI, credential-reused from the OS keyring) via its Cloud Code quota endpoint, and Anthropic via the `anthropic-ratelimit-unified-*` subscription-window headers — driven by an evolving `cli-routing` skill.
+  - `oh routing status` shows the routing log and readiness; `oh routing evolve` drives `microsoft/SkillOpt`'s `skillopt-sleep` over logged trajectories to evolve the routing skill.
+  - Native **Google Antigravity serving client** runs the agent loop end-to-end on the Antigravity (Cloud Code Assist) subscription with tool-calling — the backend the router selects when Claude's quota is exhausted.
+  - **Project workspaces** — `oh project new/update/list` build and update agent projects in their own directory (`$OPENHARNESS_PROJECTS_DIR`, default `~/openharness-projects`), storing generated files as project artifacts with a `.oh-project.json` build-history manifest.
+  - Architecture-shape linting for `routing/` via [`spokes`](https://github.com/Aniket-kr1030/spokes), plus optional [`graphify`](https://github.com/safishamsi/graphify) code-knowledge-graph integration.
 - **Unreleased** 🔍 **Dry-run safe preview**:
   - `oh --dry-run` previews resolved runtime settings, auth state, skills, commands, tools, and configured MCP servers without executing the model, tools, or subagents.
   - Dry-run now reports a `ready` / `warning` / `blocked` readiness verdict with concrete next-step suggestions such as fixing auth, fixing MCP config, or running the prompt directly.

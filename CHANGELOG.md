@@ -6,6 +6,8 @@ The format is based on Keep a Changelog, and this project currently tracks chang
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-07-24
+
 ### Added
 
 - **Usage-aware routing between CLI-subscription backends (F_0.2.0).** A new `routing/` subsystem and an `antigravity-subscription` provider workflow (Google's Antigravity CLI, `agy`, credential-reused from the OS keyring alongside the existing Claude/Codex subscription bridges). OpenHarness can read remaining quota for each backend — Antigravity via its Cloud Code quota endpoint, Anthropic via the `anthropic-ratelimit-unified-*` subscription-window response headers — and pick the backend with the most headroom, via an evolving `cli-routing` skill (deterministic heuristic by default). Per-turn routing outcomes are logged as trajectories (opt-in with `OPENHARNESS_ROUTING_TRAJECTORY_LOG=1`), and `oh routing evolve` drives `microsoft/SkillOpt`'s `skillopt-sleep` over them to evolve the routing skill. `oh routing status` shows the log and readiness. Live provider *switching* is deferred pending an Antigravity serving client.
