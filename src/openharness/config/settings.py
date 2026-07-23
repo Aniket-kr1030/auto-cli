@@ -229,9 +229,9 @@ def default_provider_profiles() -> dict[str, ProviderProfile]:
             provider="google_antigravity",
             api_format="openai",
             auth_source="antigravity_subscription",
-            # Model IDs verified against `agy models` (agy 1.1.5). Antigravity fronts
-            # several families — Gemini, Claude, and gpt-oss — behind one subscription.
-            default_model="gemini-3.1-pro-high",
+            # Cloud Code Assist serves gemini-2.5-pro / gemini-2.5-flash (verified
+            # live 2026-07-24); agy's own gemini-3.x aliases 404 on the serving API.
+            default_model="gemini-2.5-pro",
         ),
         "copilot": ProviderProfile(
             label="GitHub Copilot",

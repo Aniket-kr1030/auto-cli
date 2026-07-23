@@ -224,6 +224,16 @@ def _resolve_api_client_from_settings(settings) -> SupportsStreamingMessages:
             claude_oauth=True,
             auth_token_resolver=lambda: settings.resolve_auth().value,
         )
+    if settings.provider == "google_antigravity":
+        # Must precede the openai branch: the antigravity profile uses
+        # api_format="openai" but speaks the Cloud Code Assist protocol.
+        from openharness.api.google_antigravity_client import GoogleAntigravityApiClient
+
+        return GoogleAntigravityApiClient(
+            auth_token=_safe_resolve_auth().value,
+            timeout=settings.timeout,
+            auth_token_resolver=lambda: settings.resolve_auth().value,
+        )
     if settings.api_format in ("openai", "openai_compat"):
         auth = _safe_resolve_auth()
         return OpenAICompatibleClient(

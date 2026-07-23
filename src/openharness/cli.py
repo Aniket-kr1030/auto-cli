@@ -1738,12 +1738,10 @@ def _maybe_update_default_model_for_provider(provider: str) -> None:
         target_model = "gpt-5.4"
     elif provider == "anthropic_claude" and not model.startswith("claude-"):
         target_model = "sonnet"
-    elif provider == "google_antigravity" and not model.startswith(
-        ("gemini-", "claude-", "gpt-oss-")
-    ):
-        # Antigravity fronts several model families under one subscription (verified via
-        # `agy models`), so only reset when the model belongs to none of them.
-        target_model = "gemini-3.1-pro-high"
+    elif provider == "google_antigravity" and not model.startswith("gemini-2."):
+        # Cloud Code Assist serves gemini-2.5-* (verified live); agy's gemini-3.x
+        # aliases 404 on the serving API, so normalize to a valid default.
+        target_model = "gemini-2.5-pro"
     if not target_model:
         return
     manager.update_profile(profile_name, default_model=target_model, last_model=target_model)
