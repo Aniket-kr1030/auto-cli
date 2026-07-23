@@ -771,6 +771,7 @@ provider_app = typer.Typer(name="provider", help="Manage provider profiles")
 config_app = typer.Typer(name="config", help="Show or update settings")
 cron_app = typer.Typer(name="cron", help="Manage cron scheduler and jobs")
 autopilot_app = typer.Typer(name="autopilot", help="Manage repo autopilot")
+routing_app = typer.Typer(name="routing", help="Usage-aware CLI-backend routing")
 
 app.add_typer(mcp_app)
 app.add_typer(plugin_app)
@@ -779,6 +780,7 @@ app.add_typer(provider_app)
 app.add_typer(config_app)
 app.add_typer(cron_app)
 app.add_typer(autopilot_app)
+app.add_typer(routing_app)
 
 
 # ---- mcp subcommands ----
@@ -1230,6 +1232,67 @@ def autopilot_export_dashboard_cmd(
 
     path = RepoAutopilotStore(cwd).export_dashboard(output)
     print(f"Exported autopilot dashboard: {path}")
+
+
+# ---- routing subcommands ----
+
+
+@routing_app.command("status")
+def routing_status_cmd() -> None:
+    """Show the routing trajectory log and skill-evolution readiness."""
+    from openharness.routing.skillopt_trigger import (
+        cli_routing_skill_target,
+        find_skillopt_engine,
+        processed_count,
+        should_trigger,
+    )
+    from openharness.routing.trajectory import TrajectoryLog
+
+    log = TrajectoryLog()
+    total = sum(1 for _ in log.read())
+    processed = processed_count(log)
+    engine = find_skillopt_engine()
+    target = cli_routing_skill_target()
+
+    print(f"trajectory log : {log.path}")
+    print(f"  records       : {total} total, {total - processed} new since last evolution")
+    print(f"  ready to evolve: {should_trigger(log)}")
+    print(f"skillopt engine: {'found' if engine else 'not found (set SKILLOPT_SLEEP_REPO or pip install skillopt)'}")
+    print(f"evolved skill  : {target} {'(present)' if target.exists() else '(not yet adopted; using bundled seed)'}")
+
+
+@routing_app.command("evolve")
+def routing_evolve_cmd(
+    backend: str = typer.Option("mock", "--backend", help="SkillOpt backend: mock|claude|codex|copilot"),
+    adopt: bool = typer.Option(True, "--adopt/--no-adopt", help="Auto-adopt the evolved skill"),
+    min_new: int = typer.Option(0, "--min-new", help="Only run if at least this many new records exist (0 = always)"),
+) -> None:
+    """Evolve the cli-routing skill from logged trajectories via SkillOpt-Sleep."""
+    from openharness.routing.skillopt_trigger import (
+        mark_processed,
+        run_skillopt_evolution,
+        should_trigger,
+    )
+    from openharness.routing.trajectory import TrajectoryLog
+
+    log = TrajectoryLog()
+    records = list(log.read())
+    if min_new > 0 and not should_trigger(log, min_new_records=min_new):
+        print(f"Not enough new trajectory records (need {min_new}). Skipping.")
+        return
+    if not records:
+        print("No trajectory records logged yet. Run sessions with OPENHARNESS_ROUTING_TRAJECTORY_LOG=1 first.")
+        raise typer.Exit(1)
+
+    print(f"Evolving cli-routing skill from {len(records)} record(s) via skillopt-sleep ({backend})...")
+    result = run_skillopt_evolution(records, backend=backend, auto_adopt=adopt)
+    print(result.detail)
+    if result.ok:
+        mark_processed(log, len(records))
+        if result.skill_path:
+            print(f"  -> {result.skill_path}")
+    else:
+        raise typer.Exit(1)
 
 
 # ---- auth subcommands ----
