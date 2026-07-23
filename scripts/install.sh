@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# OpenHarness one-click installer
-# Usage: curl -fsSL https://raw.githubusercontent.com/HKUDS/OpenHarness/main/scripts/install.sh | bash
+# auto-cli one-click installer (fork of OpenHarness with usage-aware dual-CLI routing)
+# Usage: curl -fsSL https://raw.githubusercontent.com/Aniket-kr1030/auto-cli/main/scripts/install.sh | bash
 #        bash scripts/install.sh [--from-source] [--with-channels]
 
 set -euo pipefail
@@ -57,7 +57,7 @@ done
 echo ""
 echo -e "${BOLD}${CYAN}  ██████╗ ██╗  ██╗${RESET}"
 echo -e "${BOLD}${CYAN} ██╔═══██╗██║  ██║${RESET}"
-echo -e "${BOLD}${CYAN} ██║   ██║███████║${RESET}   OpenHarness Installer"
+echo -e "${BOLD}${CYAN} ██║   ██║███████║${RESET}   auto-cli Installer (OpenHarness + quota routing)"
 echo -e "${BOLD}${CYAN} ██║   ██║██╔══██║${RESET}   Open Agent Harness"
 echo -e "${BOLD}${CYAN} ╚██████╔╝██║  ██║${RESET}"
 echo -e "${BOLD}${CYAN}  ╚═════╝ ╚═╝  ╚═╝${RESET}"
@@ -183,7 +183,7 @@ fi
 # ---------------------------------------------------------------------------
 step "Installing OpenHarness"
 
-REPO_URL="https://github.com/HKUDS/OpenHarness.git"
+REPO_URL="https://github.com/Aniket-kr1030/auto-cli.git"
 INSTALL_DIR="$HOME/.openharness-src"
 VENV_DIR="$HOME/.openharness-venv"
 BIN_DIR="$HOME/.local/bin"
@@ -231,11 +231,11 @@ if [ "$FROM_SOURCE" = true ]; then
     info "Installing in editable mode (pip install -e .)..."
     $PIP_CMD install -e "$INSTALL_DIR" --quiet
 else
-    info "Mode: pip install openharness-ai"
-    $PIP_CMD install openharness-ai --quiet --upgrade
+    info "Mode: pip install from GitHub (auto-cli is not on PyPI)"
+    $PIP_CMD install "git+$REPO_URL" --quiet --upgrade
 fi
 
-success "OpenHarness package installed"
+success "auto-cli package installed"
 
 # ---------------------------------------------------------------------------
 # Step 5: Channel dependencies
@@ -370,7 +370,7 @@ fi
 # Done
 # ---------------------------------------------------------------------------
 echo ""
-echo -e "${BOLD}${GREEN}OpenHarness is installed!${RESET}"
+echo -e "${BOLD}${GREEN}auto-cli is installed!${RESET}"
 echo ""
 echo "  Next steps:"
 echo "    1. Restart shell, or reload your shell config:"
@@ -379,7 +379,8 @@ echo "         fish:     source ~/.config/fish/config.fish"
 echo "    2. Set your API key:        export ANTHROPIC_API_KEY=your_key"
 echo "    3. Launch:                  oh"
 echo "    4. Launch ohmo:             ohmo"
-echo "    5. Docs:                    https://github.com/HKUDS/OpenHarness"
+echo "    5. Usage-aware routing:     oh routing status   |   oh project new <name> \"<prompt>\""
+echo "    6. Docs:                    https://github.com/Aniket-kr1030/auto-cli"
 echo ""
 echo "  Notes:"
 echo "    - Commands are linked into: ${BIN_DIR}"

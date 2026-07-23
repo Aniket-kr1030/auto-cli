@@ -228,20 +228,20 @@ OpenHarness is an open-source Python implementation designed for **researchers, 
 
 ```bash
 # One-click install
-curl -fsSL https://raw.githubusercontent.com/HKUDS/OpenHarness/main/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/Aniket-kr1030/auto-cli/main/scripts/install.sh | bash
 
-# Or via pip
-pip install openharness-ai
+# Or via pip (installs the fork straight from GitHub — auto-cli is not on PyPI)
+pip install git+https://github.com/Aniket-kr1030/auto-cli.git
 ```
 
 #### Windows (Native)
 
 ```powershell
 # One-click install (PowerShell)
-iex (Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/HKUDS/OpenHarness/main/scripts/install.ps1')
+iex (Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/Aniket-kr1030/auto-cli/main/scripts/install.ps1')
 
-# Or via pip
-pip install openharness-ai
+# Or via pip (installs the fork straight from GitHub — auto-cli is not on PyPI)
+pip install git+https://github.com/Aniket-kr1030/auto-cli.git
 ```
 
 **Note**: Windows support is now native. In PowerShell, use `openh` instead of `oh` because `oh` can resolve to the built-in `Out-Host` alias.
@@ -852,8 +852,8 @@ OpenHarness is a **community-driven research project**. We welcome contributions
 
 ```bash
 # Development setup
-git clone https://github.com/HKUDS/OpenHarness.git
-cd OpenHarness
+git clone https://github.com/Aniket-kr1030/auto-cli.git
+cd auto-cli
 uv sync --extra dev
 uv run pytest -q  # Verify everything works
 ```
@@ -883,24 +883,24 @@ MIT — see [LICENSE](LICENSE).
 ---
 
 <p align="center">
-  <img src="assets/logo.png" alt="OpenHarness" width="48">
+  <img src="assets/logo.png" alt="auto-cli (built on OpenHarness)" width="48">
   <br>
   <strong>Oh my Harness!</strong>
   <br>
-  <em>The model is the agent. The code is the harness.</em>
+  <em>The model is the agent. The code is the harness. Now route it by quota.</em>
 </p>
 
 <div align="center">
-  <a href="https://star-history.com/#HKUDS/OpenHarness&Date">
+  <a href="https://star-history.com/#Aniket-kr1030/auto-cli&Date">
     <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=HKUDS/OpenHarness&type=Date&theme=dark" />
-      <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=HKUDS/OpenHarness&type=Date" />
-      <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=HKUDS/OpenHarness&type=Date" style="border-radius: 15px; box-shadow: 0 0 30px rgba(0, 217, 255, 0.3);" />
+      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=Aniket-kr1030/auto-cli&type=Date&theme=dark" />
+      <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=Aniket-kr1030/auto-cli&type=Date" />
+      <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=Aniket-kr1030/auto-cli&type=Date" style="border-radius: 15px; box-shadow: 0 0 30px rgba(0, 217, 255, 0.3);" />
     </picture>
   </a>
 </div>
 
 <p align="center">
-  <em> Thanks for visiting ✨ OpenHarness!</em><br><br>
-  <img src="https://visitor-badge.laobi.icu/badge?page_id=HKUDS.OpenHarness&style=for-the-badge&color=00d4ff" alt="Views">
+  <em> Thanks for visiting ✨ auto-cli — built on <a href="https://github.com/HKUDS/OpenHarness">OpenHarness</a>!</em><br><br>
+  <img src="https://visitor-badge.laobi.icu/badge?page_id=Aniket-kr1030.auto-cli&style=for-the-badge&color=00d4ff" alt="Views">
 </p>

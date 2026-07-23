@@ -1,5 +1,5 @@
 # OpenHarness Windows Installer (PowerShell)
-# Usage: iex (Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/HKUDS/OpenHarness/main/scripts/install.ps1')
+# Usage: iex (Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/Aniket-kr1030/auto-cli/main/scripts/install.ps1')
 #        or: powershell -ExecutionPolicy Bypass -File scripts/install.ps1
 
 param(
@@ -22,7 +22,7 @@ function Write-Step { Write-Host ""; Write-Host "==>$args" -ForegroundColor Blue
 # ---------------------------------------------------------------------------
 Write-Host ""
 Write-Host "  ==============================" -ForegroundColor Cyan
-Write-Host "    OpenHarness Installer" -ForegroundColor Cyan
+Write-Host "    auto-cli Installer (OpenHarness + quota routing)" -ForegroundColor Cyan
 Write-Host "    Windows Native Setup" -ForegroundColor Cyan
 Write-Host "  ==============================" -ForegroundColor Cyan
 Write-Host ""
@@ -126,7 +126,7 @@ if ($NodePath) {
 # ---------------------------------------------------------------------------
 Write-Step "Installing OpenHarness"
 
-$RepoUrl = "https://github.com/HKUDS/OpenHarness.git"
+$RepoUrl = "https://github.com/Aniket-kr1030/auto-cli.git"
 $InstallDir = "$env:USERPROFILE\.openharness-src"
 $VenvDir = "$env:USERPROFILE\.openharness-venv"
 
@@ -184,11 +184,11 @@ if ($FromSource) {
     Write-Info "Installing in editable mode (pip install -e .)..."
     pip install -e $InstallDir --quiet
 } else {
-    Write-Info "Mode: pip install openharness-ai"
-    pip install openharness-ai --quiet --upgrade
+    Write-Info "Mode: pip install from GitHub (auto-cli is not on PyPI)"
+    pip install "git+$RepoUrl" --quiet --upgrade
 }
 
-Write-Success "OpenHarness package installed"
+Write-Success "auto-cli package installed"
 
 # ---------------------------------------------------------------------------
 # Step 5: Install frontend/terminal npm dependencies
@@ -308,7 +308,7 @@ if ($LauncherExe -and (Test-Path $OhmoPath)) {
 # Done
 # ---------------------------------------------------------------------------
 Write-Host ""
-Write-Host "OpenHarness is installed!" -ForegroundColor Green -BackgroundColor White
+Write-Host "auto-cli is installed!" -ForegroundColor Green -BackgroundColor White
 Write-Host ""
 Write-Host "  Next steps:"
 Write-Host "    1. Restart terminal, or run: refreshenv (if using Chocolatey)"
@@ -325,5 +325,6 @@ if ($Launcher -eq "openharness") {
     Write-Host "       Note: 'oh' may collide with the built-in Out-Host alias in PowerShell."
 }
 Write-Host "    4. Launch ohmo:             ohmo"
-Write-Host "    5. Docs:                    https://github.com/HKUDS/OpenHarness"
+Write-Host "    5. Usage-aware routing:     oh routing status  |  oh project new <name> '<prompt>'"
+Write-Host "    6. Docs:                    https://github.com/Aniket-kr1030/auto-cli"
 Write-Host ""

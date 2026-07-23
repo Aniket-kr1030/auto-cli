@@ -13,8 +13,8 @@ OpenHarness is an open-source agent harness focused on clarity, hackability, and
 ## Development setup
 
 ```bash
-git clone https://github.com/HKUDS/OpenHarness.git
-cd OpenHarness
+git clone https://github.com/Aniket-kr1030/auto-cli.git
+cd auto-cli
 uv sync --extra dev
 ```
 
