@@ -6,6 +6,10 @@ The format is based on Keep a Changelog, and this project currently tracks chang
 
 ## [Unreleased]
 
+### Added
+
+- **`oh routing doctor`** — preflight check for the external prerequisites usage-aware routing depends on (`claude` and `agy` CLI subscriptions, `skillopt-sleep`, and Node/`npx` for the spokes linter). Reports what's present, prints exact install/sign-in steps for anything missing, and summarizes routing readiness. Runs automatically (non-fatal) at the end of the one-click installers so a fresh install ends by telling the user what still needs setting up. Purely diagnostic — never a gate.
+
 ## [0.2.0] - 2026-07-24
 
 ### Added

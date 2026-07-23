@@ -19,6 +19,7 @@
 >
 > | Command | What it does |
 > |---|---|
+> | `oh routing doctor` | Check external prerequisites (`claude`, `agy`, `skillopt-sleep`, Node) and print exact install steps for anything missing. Runs automatically at the end of install. |
 > | `oh routing status` | Show remaining quota per backend, the routing log, and readiness. |
 > | `oh routing evolve` | Run `microsoft/SkillOpt` (`skillopt-sleep`) over logged trajectories to evolve the `cli-routing` skill. |
 > | `oh project new <name> "<prompt>"` | Build an agent project in its own directory under `$OPENHARNESS_PROJECTS_DIR` (default `~/openharness-projects`), storing generated files as project artifacts. |

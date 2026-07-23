@@ -1263,6 +1263,22 @@ def routing_status_cmd() -> None:
     print(f"evolved skill  : {target} {'(present)' if target.exists() else '(not yet adopted; using bundled seed)'}")
 
 
+@routing_app.command("doctor")
+def routing_doctor_cmd() -> None:
+    """Check external prerequisites (claude, agy, skillopt-sleep) and print install steps."""
+    from openharness.routing.preflight import (
+        backends_present,
+        check_prerequisites,
+        format_preflight_report,
+    )
+
+    items = check_prerequisites()
+    print(format_preflight_report(items))
+    # Non-fatal by design, but signal "nothing to route" so scripts can react.
+    if backends_present(items) == 0:
+        raise typer.Exit(1)
+
+
 @routing_app.command("evolve")
 def routing_evolve_cmd(
     backend: str = typer.Option("mock", "--backend", help="SkillOpt backend: mock|claude|codex|copilot"),

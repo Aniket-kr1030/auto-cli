@@ -367,6 +367,16 @@ if [ "$configured_any" = false ]; then
 fi
 
 # ---------------------------------------------------------------------------
+# Preflight: report external prerequisites for usage-aware routing (non-fatal)
+# ---------------------------------------------------------------------------
+step "Checking routing prerequisites"
+if command -v oh &>/dev/null; then
+    oh routing doctor || true
+else
+    "$PYTHON_CMD" -m openharness.cli routing doctor || true
+fi
+
+# ---------------------------------------------------------------------------
 # Done
 # ---------------------------------------------------------------------------
 echo ""

@@ -305,6 +305,16 @@ if ($LauncherExe -and (Test-Path $OhmoPath)) {
 }
 
 # ---------------------------------------------------------------------------
+# Preflight: report external prerequisites for usage-aware routing (non-fatal)
+# ---------------------------------------------------------------------------
+Write-Step "Checking routing prerequisites"
+try {
+    python -m openharness.cli routing doctor
+} catch {
+    Write-Warn "Skipped routing prerequisite check: $_"
+}
+
+# ---------------------------------------------------------------------------
 # Done
 # ---------------------------------------------------------------------------
 Write-Host ""
