@@ -11,6 +11,26 @@
   <a href="README.zh-CN.md"><strong>简体中文</strong></a>
 </p>
 
+> ## 🔀 auto-cli — usage-aware routing across CLI subscriptions
+>
+> **auto-cli** is a fork of [HKUDS/OpenHarness](https://github.com/HKUDS/OpenHarness) that runs the agent loop on **both** your **Claude CLI** and **Google Antigravity (`agy`)** subscriptions and automatically picks whichever backend has the **most quota left** — so you keep working when one runs dry. The routing decision is made by an **evolving skill** (`cli-routing`), improved over your own usage history via [microsoft/SkillOpt](https://github.com/microsoft/SkillOpt), and it reuses each CLI's existing keyring credentials (no extra API keys).
+>
+> **What this fork adds on top of OpenHarness:**
+>
+> | Command | What it does |
+> |---|---|
+> | `oh routing status` | Show remaining quota per backend, the routing log, and readiness. |
+> | `oh routing evolve` | Run `microsoft/SkillOpt` (`skillopt-sleep`) over logged trajectories to evolve the `cli-routing` skill. |
+> | `oh project new <name> "<prompt>"` | Build an agent project in its own directory under `$OPENHARNESS_PROJECTS_DIR` (default `~/openharness-projects`), storing generated files as project artifacts. |
+> | `oh project update <name> "<prompt>"` | Re-run the agent in an existing project, editing files in place; build history is kept in a `.oh-project.json` manifest. |
+> | `oh project list` | List known projects and their build counts. |
+>
+> Under the hood it adds an `antigravity-subscription` provider (Google Cloud Code Assist), a native **Antigravity serving client**, a `routing/` subsystem, and architecture-shape linting via [spokes](https://github.com/Aniket-kr1030/spokes). See the [v0.2.0 release notes](https://github.com/Aniket-kr1030/auto-cli/releases/tag/v0.2.0) and the [`CHANGELOG`](CHANGELOG.md).
+>
+> **Everything below is the underlying OpenHarness framework that auto-cli builds on**, kept intact with full credit to the upstream project.
+
+---
+
 **OpenHarness** delivers core lightweight agent infrastructure: tool-use, skills, memory, and multi-agent coordination.
 
 **ohmo** is a personal AI agent built on OpenHarness — not another chatbot, but an assistant that actually works for you over long sessions. Chat with ohmo in Feishu / Slack / Telegram / Discord, and it forks branches, writes code, runs tests, and opens PRs on its own. ohmo runs on your existing Claude Code or Codex subscription — no extra API key needed.
@@ -31,7 +51,7 @@
   <img src="https://img.shields.io/badge/pytest-114_pass-brightgreen" alt="Pytest">
   <img src="https://img.shields.io/badge/E2E-6_suites-orange" alt="E2E">
   <img src="https://img.shields.io/badge/output-text_|_json_|_stream--json-blueviolet" alt="Output">
-  <a href="https://github.com/HKUDS/OpenHarness/actions/workflows/ci.yml"><img src="https://github.com/HKUDS/OpenHarness/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/Aniket-kr1030/auto-cli/actions/workflows/ci.yml"><img src="https://github.com/Aniket-kr1030/auto-cli/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/HKUDS/.github/blob/main/profile/README.md"><img src="https://img.shields.io/badge/Feishu-Group-E9DBFC?style=flat&logo=feishu&logoColor=white" alt="Feishu"></a>
   <a href="https://github.com/HKUDS/.github/blob/main/profile/README.md"><img src="https://img.shields.io/badge/WeChat-Group-C5EAB4?style=flat&logo=wechat&logoColor=white" alt="WeChat"></a>
 </p>
