@@ -772,6 +772,7 @@ config_app = typer.Typer(name="config", help="Show or update settings")
 cron_app = typer.Typer(name="cron", help="Manage cron scheduler and jobs")
 autopilot_app = typer.Typer(name="autopilot", help="Manage repo autopilot")
 routing_app = typer.Typer(name="routing", help="Usage-aware CLI-backend routing")
+project_app = typer.Typer(name="project", help="Create and update agent-built projects")
 
 app.add_typer(mcp_app)
 app.add_typer(plugin_app)
@@ -781,6 +782,7 @@ app.add_typer(config_app)
 app.add_typer(cron_app)
 app.add_typer(autopilot_app)
 app.add_typer(routing_app)
+app.add_typer(project_app)
 
 
 # ---- mcp subcommands ----
@@ -1293,6 +1295,117 @@ def routing_evolve_cmd(
             print(f"  -> {result.skill_path}")
     else:
         raise typer.Exit(1)
+
+
+# ---- project subcommands ----
+
+
+_PROJECT_BUILD_GUIDANCE = (
+    "You are building inside a dedicated project directory, which is your current "
+    "working directory. Create all files here with sensible relative paths. Keep the "
+    "project self-contained and runnable. Do not write outside this directory. When "
+    "done, briefly summarize what you created or changed."
+)
+
+
+def _project_provider_model(model: str | None) -> tuple[str, str]:
+    """Return the (active provider profile, effective model) for a project build."""
+    from openharness.config import load_settings
+
+    settings = load_settings()
+    profile_name, _profile = settings.resolve_profile()
+    return profile_name, (model or settings.materialize_active_profile().model)
+
+
+def _run_project_build(project_dir: "Path", prompt: str, *, model: str | None) -> None:
+    """Run the agent headlessly inside project_dir. Raises on a hard backend failure."""
+    import asyncio
+
+    from openharness.ui.app import run_print_mode
+
+    asyncio.run(
+        run_print_mode(
+            prompt=prompt,
+            cwd=str(project_dir),
+            model=model,
+            append_system_prompt=_PROJECT_BUILD_GUIDANCE,
+            permission_mode="full_auto",
+        )
+    )
+
+
+def _build_and_record(store, project_dir: "Path", *, action: str, prompt: str, model: str | None) -> None:
+    """Run a project build and record it in the manifest, even if it fails."""
+    provider, used_model = _project_provider_model(model)
+    status = "failed"
+    try:
+        _run_project_build(project_dir, prompt, model=model)
+        status = "succeeded"
+    finally:
+        store.record_build(
+            project_dir, action=action, prompt=prompt, model=used_model, provider=provider, status=status
+        )
+
+
+@project_app.command("new")
+def project_new_cmd(
+    name: str = typer.Argument(..., help="Project name"),
+    prompt: str = typer.Argument(..., help="What to build"),
+    dir: str | None = typer.Option(None, "--dir", help="Explicit directory (default: <root>/<name>)"),
+    model: str | None = typer.Option(None, "--model", "-m", help="Model override for this build"),
+) -> None:
+    """Create a new project and build it in its own directory."""
+    from openharness.projects import ProjectStore
+    from openharness.projects.manager import ProjectExistsError
+
+    store = ProjectStore()
+    try:
+        project_dir = store.create(name, dir=dir)
+    except ProjectExistsError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        raise typer.Exit(1)
+
+    print(f"Building project '{name}' in {project_dir} ...\n", flush=True)
+    _build_and_record(store, project_dir, action="new", prompt=prompt, model=model)
+    print(f"\nProject created: {project_dir}", flush=True)
+
+
+@project_app.command("update")
+def project_update_cmd(
+    name: str = typer.Argument(..., help="Project name or path"),
+    prompt: str = typer.Argument(..., help="What to change or add"),
+    model: str | None = typer.Option(None, "--model", "-m", help="Model override for this build"),
+) -> None:
+    """Update an existing project in place."""
+    from openharness.projects import ProjectStore
+    from openharness.projects.manager import ProjectNotFoundError
+
+    store = ProjectStore()
+    try:
+        project_dir = store.open_for_update(name)
+    except ProjectNotFoundError as exc:
+        print(f"Error: {exc} Use `oh project new` to create it.", file=sys.stderr)
+        raise typer.Exit(1)
+
+    print(f"Updating project in {project_dir} ...\n", flush=True)
+    _build_and_record(store, project_dir, action="update", prompt=prompt, model=model)
+    print(f"\nProject updated: {project_dir}", flush=True)
+
+
+@project_app.command("list")
+def project_list_cmd() -> None:
+    """List agent-built projects under the projects root."""
+    from openharness.projects import ProjectStore
+
+    store = ProjectStore()
+    projects = store.list_projects()
+    print(f"Projects root: {store.root}")
+    if not projects:
+        print("  (no projects yet — create one with `oh project new <name> \"<prompt>\"`)")
+        return
+    for info in projects:
+        builds = f"{info.build_count} build{'s' if info.build_count != 1 else ''}"
+        print(f"  {info.name:24s} {builds:12s} {info.path}")
 
 
 # ---- auth subcommands ----
