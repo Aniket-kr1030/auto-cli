@@ -1289,11 +1289,16 @@ def routing_doctor_cmd() -> None:
 
 @routing_app.command("evolve")
 def routing_evolve_cmd(
-    backend: str = typer.Option("mock", "--backend", help="SkillOpt backend: mock|claude|codex|copilot"),
+    backend: str = typer.Option(
+        "auto",
+        "--backend",
+        help="auto (LM Studio->DeepSeek, never Claude) | mock | openai | lmstudio | deepseek | claude | codex | copilot",
+    ),
     adopt: bool = typer.Option(True, "--adopt/--no-adopt", help="Auto-adopt the evolved skill"),
     min_new: int = typer.Option(0, "--min-new", help="Only run if at least this many new records exist (0 = always)"),
 ) -> None:
     """Evolve the cli-routing skill from logged trajectories via SkillOpt-Sleep."""
+    from openharness.routing.skillopt_backend import resolve_auto_backend
     from openharness.routing.skillopt_trigger import (
         mark_processed,
         run_skillopt_evolution,
@@ -1310,8 +1315,23 @@ def routing_evolve_cmd(
         print("No trajectory records logged yet. Run sessions with OPENHARNESS_ROUTING_TRAJECTORY_LOG=1 first.")
         raise typer.Exit(1)
 
+    # Auto-select a free/local backend (LM Studio -> DeepSeek). Never Claude.
+    model = ""
+    env: dict[str, str] | None = None
+    if backend == "auto":
+        chosen = resolve_auto_backend()
+        if chosen is None:
+            print(
+                "No local evolution backend available. Load a model in LM Studio "
+                "(or run `lms load <model>`), or set DEEPSEEK_API_KEY. "
+                "(Claude is intentionally not used for evolution.)"
+            )
+            raise typer.Exit(1)
+        backend, model, env = chosen.name, chosen.model, chosen.env
+        print(f"Auto-selected evolution backend: {chosen.label}")
+
     print(f"Evolving cli-routing skill from {len(records)} record(s) via skillopt-sleep ({backend})...")
-    result = run_skillopt_evolution(records, backend=backend, auto_adopt=adopt)
+    result = run_skillopt_evolution(records, backend=backend, model=model, env=env, auto_adopt=adopt)
     print(result.detail)
     if result.ok:
         mark_processed(log, len(records))

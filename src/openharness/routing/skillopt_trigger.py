@@ -195,6 +195,8 @@ def run_skillopt_evolution(
     records: Sequence[RoutingTrajectoryRecord],
     *,
     backend: str = "mock",
+    model: str = "",
+    env: dict[str, str] | None = None,
     auto_adopt: bool = True,
     target_skill_path: str | Path | None = None,
     timeout: float = _DEFAULT_TIMEOUT_SECONDS,
@@ -260,8 +262,14 @@ def run_skillopt_evolution(
             backend,
             "--json",
         ]
+        if model:
+            cmd += ["--model", model]
         if auto_adopt:
             cmd.append("--auto-adopt")
+
+        # Extra env (e.g. SKILLOPT_OPENAI_* for the OpenAI-compatible backend
+        # pointed at LM Studio / DeepSeek) is layered over the current process env.
+        run_env = {**os.environ, **env} if env else None
 
         try:
             proc = runner(
@@ -270,6 +278,7 @@ def run_skillopt_evolution(
                 capture_output=True,
                 text=True,
                 timeout=timeout,
+                env=run_env,
             )
         except subprocess.TimeoutExpired:
             return SkillOptResult(
