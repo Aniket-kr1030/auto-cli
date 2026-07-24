@@ -46,8 +46,10 @@ Architecture-shape check for the `routing/` module (optional, dev-only — needs
 CI's Python jobs do not currently set up, so this is not yet a CI gate):
 
 ```bash
-npm install --no-save spokes-ai-humanism   # the `spokes` CLI (package name differs from the bin)
-npx spokes check                            # enforces hub/spoke import rules on src/openharness/routing (see spokes.config.json)
+# spokes is not on the public npm registry — install from the repo:
+git clone https://github.com/Aniket-kr1030/spokes && cd spokes && npm install && npm run build && npm link
+cd -                                        # back to the openharness checkout
+spokes check                                # enforces hub/spoke import rules on src/openharness/routing (see spokes.config.json)
 ```
 
 [`spokes`](https://github.com/Aniket-kr1030/spokes) is a deterministic, zero-network dependency-shape

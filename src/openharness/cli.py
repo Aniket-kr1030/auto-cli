@@ -1351,8 +1351,18 @@ def routing_evolve_cmd(
 _PROJECT_BUILD_GUIDANCE = (
     "You are building inside a dedicated project directory, which is your current "
     "working directory. Create all files here with sensible relative paths. Keep the "
-    "project self-contained and runnable. Do not write outside this directory. When "
-    "done, briefly summarize what you created or changed."
+    "project self-contained and runnable. Do not write outside this directory.\n\n"
+    "Two code-analysis tools are installed and available via the Bash tool — use them "
+    "at your discretion when they add value (skip them for trivial single-file projects):\n"
+    "- `graphify`: builds a queryable code knowledge-graph. Before modifying an existing "
+    "project, run `graphify update .` (deterministic tree-sitter extraction, no LLM/network) "
+    "to map files, functions, calls and imports, then `graphify explain \"<name>\"` or "
+    "`graphify path \"A\" \"B\"` to navigate it. If you want semantic naming, use a non-Claude "
+    "backend (e.g. Gemini via GEMINI_API_KEY); never invoke graphify with a Claude backend.\n"
+    "- `spokes`: a deterministic, zero-network dependency-shape linter. For a multi-module "
+    "project, scaffold a `spokes.config.json` (hub/spoke import rules) and run `spokes check` "
+    "to catch cycles and tangled dependencies; it exits 0 and prints nothing when clean.\n\n"
+    "When done, briefly summarize what you created or changed."
 )
 
 
