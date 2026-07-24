@@ -13,6 +13,8 @@
 
 > ## 🔀 auto-cli — usage-aware routing across CLI subscriptions
 >
+> _Private repository — for personal use; installation requires access to `Aniket-kr1030/auto-cli`._
+>
 > **auto-cli** is a fork of [HKUDS/OpenHarness](https://github.com/HKUDS/OpenHarness) that runs the agent loop on **both** your **Claude CLI** and **Google Antigravity (`agy`)** subscriptions and automatically picks whichever backend has the **most quota left** — so you keep working when one runs dry. The routing decision is made by an **evolving skill** (`cli-routing`), improved over your own usage history via [microsoft/SkillOpt](https://github.com/microsoft/SkillOpt), and it reuses each CLI's existing keyring credentials (no extra API keys).
 >
 > **What this fork adds on top of OpenHarness:**
@@ -52,7 +54,6 @@
   <img src="https://img.shields.io/badge/pytest-114_pass-brightgreen" alt="Pytest">
   <img src="https://img.shields.io/badge/E2E-6_suites-orange" alt="E2E">
   <img src="https://img.shields.io/badge/output-text_|_json_|_stream--json-blueviolet" alt="Output">
-  <a href="https://github.com/Aniket-kr1030/auto-cli/actions/workflows/ci.yml"><img src="https://github.com/Aniket-kr1030/auto-cli/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/HKUDS/.github/blob/main/profile/README.md"><img src="https://img.shields.io/badge/Feishu-Group-E9DBFC?style=flat&logo=feishu&logoColor=white" alt="Feishu"></a>
   <a href="https://github.com/HKUDS/.github/blob/main/profile/README.md"><img src="https://img.shields.io/badge/WeChat-Group-C5EAB4?style=flat&logo=wechat&logoColor=white" alt="WeChat"></a>
 </p>
@@ -225,27 +226,40 @@ OpenHarness is an open-source Python implementation designed for **researchers, 
 
 ### 1. Install
 
+> **auto-cli is a private repository.** Installation requires GitHub access to
+> `Aniket-kr1030/auto-cli` (the public-URL one-click / `pip install git+https://…`
+> flows won't work anonymously). Clone with your own git credentials and install
+> from source:
+
 #### Linux / macOS / WSL
 
 ```bash
-# One-click install
-curl -fsSL https://raw.githubusercontent.com/Aniket-kr1030/auto-cli/main/scripts/install.sh | bash
-
-# Or via pip (installs the fork straight from GitHub — auto-cli is not on PyPI)
-pip install git+https://github.com/Aniket-kr1030/auto-cli.git
+git clone https://github.com/Aniket-kr1030/auto-cli.git
+cd auto-cli
+uv sync          # or:  pip install -e .
 ```
 
 #### Windows (Native)
 
 ```powershell
-# One-click install (PowerShell)
-iex (Invoke-WebRequest -Uri 'https://raw.githubusercontent.com/Aniket-kr1030/auto-cli/main/scripts/install.ps1')
-
-# Or via pip (installs the fork straight from GitHub — auto-cli is not on PyPI)
-pip install git+https://github.com/Aniket-kr1030/auto-cli.git
+git clone https://github.com/Aniket-kr1030/auto-cli.git
+cd auto-cli
+uv sync          # or:  pip install -e .
 ```
 
-**Note**: Windows support is now native. In PowerShell, use `openh` instead of `oh` because `oh` can resolve to the built-in `Out-Host` alias.
+**Note**: Windows support is native. In PowerShell, use `openh` (or `oh.exe`) instead of `oh` because `oh` can resolve to the built-in `Out-Host` alias.
+
+<details>
+<summary>Installing on another machine / CI (needs a token)</summary>
+
+For a non-interactive install of the private repo, supply a GitHub token with `repo` scope:
+
+```bash
+pip install "git+https://<GITHUB_TOKEN>@github.com/Aniket-kr1030/auto-cli.git"
+```
+
+The bundled `scripts/install.sh` / `install.ps1` still work, but you must fetch them via an authenticated `git clone` first (the raw one-click URL is private).
+</details>
 
 ### 2. Configure
 
@@ -891,17 +905,6 @@ MIT — see [LICENSE](LICENSE).
   <em>The model is the agent. The code is the harness. Now route it by quota.</em>
 </p>
 
-<div align="center">
-  <a href="https://star-history.com/#Aniket-kr1030/auto-cli&Date">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=Aniket-kr1030/auto-cli&type=Date&theme=dark" />
-      <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/svg?repos=Aniket-kr1030/auto-cli&type=Date" />
-      <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=Aniket-kr1030/auto-cli&type=Date" style="border-radius: 15px; box-shadow: 0 0 30px rgba(0, 217, 255, 0.3);" />
-    </picture>
-  </a>
-</div>
-
 <p align="center">
-  <em> Thanks for visiting ✨ auto-cli — built on <a href="https://github.com/HKUDS/OpenHarness">OpenHarness</a>!</em><br><br>
-  <img src="https://visitor-badge.laobi.icu/badge?page_id=Aniket-kr1030.auto-cli&style=for-the-badge&color=00d4ff" alt="Views">
+  <em> A private fork built on <a href="https://github.com/HKUDS/OpenHarness">OpenHarness</a>.</em>
 </p>
