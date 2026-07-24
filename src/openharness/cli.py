@@ -1292,7 +1292,7 @@ def routing_evolve_cmd(
     backend: str = typer.Option(
         "auto",
         "--backend",
-        help="auto (LM Studio->DeepSeek, never Claude) | mock | openai | lmstudio | deepseek | claude | codex | copilot",
+        help="auto (Antigravity->DeepSeek->LM Studio, never Claude) | mock | antigravity | openai | lmstudio | deepseek | claude | codex | copilot",
     ),
     adopt: bool = typer.Option(True, "--adopt/--no-adopt", help="Auto-adopt the evolved skill"),
     min_new: int = typer.Option(0, "--min-new", help="Only run if at least this many new records exist (0 = always)"),
