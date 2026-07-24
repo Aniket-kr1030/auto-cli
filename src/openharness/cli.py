@@ -1315,18 +1315,22 @@ def routing_evolve_cmd(
         print("No trajectory records logged yet. Run sessions with OPENHARNESS_ROUTING_TRAJECTORY_LOG=1 first.")
         raise typer.Exit(1)
 
-    # Auto-select a free/local backend (LM Studio -> DeepSeek). Never Claude.
+    # Auto-select in order Antigravity -> DeepSeek -> LM Studio, falling through
+    # on any error. Never Claude.
     model = ""
     env: dict[str, str] | None = None
     if backend == "auto":
-        chosen = resolve_auto_backend()
-        if chosen is None:
+        selection = resolve_auto_backend()
+        for note in selection.notes:
+            print(f"  (skipped) {note}")
+        if selection.backend is None:
             print(
-                "No local evolution backend available. Load a model in LM Studio "
-                "(or run `lms load <model>`), or set DEEPSEEK_API_KEY. "
+                "No evolution backend available. Bind Antigravity (`agy`), set "
+                "DEEPSEEK_API_KEY, or load a model in LM Studio. "
                 "(Claude is intentionally not used for evolution.)"
             )
             raise typer.Exit(1)
+        chosen = selection.backend
         backend, model, env = chosen.name, chosen.model, chosen.env
         print(f"Auto-selected evolution backend: {chosen.label}")
 
