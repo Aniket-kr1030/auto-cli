@@ -46,15 +46,28 @@ Architecture-shape check for the `routing/` module (optional, dev-only — needs
 CI's Python jobs do not currently set up, so this is not yet a CI gate):
 
 ```bash
-# spokes is not on the public npm registry — install from the repo:
-git clone https://github.com/Aniket-kr1030/spokes && cd spokes && npm install && npm run build && npm link
+# spokes is not on the public npm registry — install from the fork (ships a
+# built dist/, so no build step is needed):
+git clone https://github.com/Aniket-kr1030/spokes && cd spokes && npm install && npm link
 cd -                                        # back to the openharness checkout
 spokes check                                # enforces hub/spoke import rules on src/openharness/routing (see spokes.config.json)
 ```
 
 [`spokes`](https://github.com/Aniket-kr1030/spokes) is a deterministic, zero-network dependency-shape
 linter: it keeps the new `routing/` subsystem's import graph legible (each file a hub or a spoke, no
-cycles). `npx spokes graph` renders `spokes-graph.html` if you want to see the shape.
+cycles). This fork always ignores vendored/virtual-env trees (`node_modules`, `.venv`, …). `spokes graph`
+renders `spokes-graph.html` if you want to see the shape.
+
+### Skill evolution (optional): SkillOpt
+
+`oh routing evolve` drives [microsoft/SkillOpt](https://github.com/microsoft/SkillOpt)'s `skillopt-sleep`
+to evolve the `cli-routing` skill. It needs the **fork** that adds the OpenAI-compatible and Antigravity
+evolution backends (upstream only ships CLI/Azure backends):
+
+```bash
+uv pip install "git+https://github.com/Aniket-kr1030/SkillOpt.git@openharness-openai-backend"
+oh routing evolve            # auto-picks a backend: Antigravity -> DeepSeek -> LM Studio (never Claude)
+```
 
 ### Code comprehension (optional): Graphify
 
@@ -64,7 +77,7 @@ builds a queryable knowledge graph (functions, calls, imports, inheritance) and 
 `~/.claude/skills`, so an installed Graphify skill is discovered automatically:
 
 ```bash
-pip install graphifyy && graphify install   # note: the PyPI package is `graphifyy`
+uv tool install graphifyy && graphify install   # PyPI package is `graphifyy`; installs onto PATH + the /graphify skill
 ```
 
 Unlike `spokes` (which is a zero-network gate), Graphify makes model API calls for non-code content
