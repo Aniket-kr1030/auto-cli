@@ -54,7 +54,10 @@ _AUTH_SOURCES = [
     "moonshot_api_key",
     "gemini_api_key",
     "minimax_api_key",
+    "nvidia_api_key",
     "modelscope_api_key",
+    "deepseek_api_key",
+    "lmstudio_local",
 ]
 
 _PROFILE_BY_PROVIDER = {
@@ -172,10 +175,28 @@ class AuthManager:
                     configured = True
                     origin = "file"
                     state = "configured"
-            elif load_credential(storage_provider, "api_key"):
+            elif source == "lmstudio_local":
+                # Local LM Studio server needs no key — always usable.
                 configured = True
-                origin = "file"
+                origin = "local"
                 state = "configured"
+            else:
+                # Generic API-key source (deepseek, nvidia, moonshot, gemini, …):
+                # accept any matching env var, else a stored credential.
+                from openharness.config.settings import auth_source_env_var_candidates
+
+                env_var = next(
+                    (v for v in auth_source_env_var_candidates(source) if os.environ.get(v)),
+                    "",
+                )
+                if env_var:
+                    configured = True
+                    origin = "env"
+                    state = "configured"
+                elif load_credential(storage_provider, "api_key"):
+                    configured = True
+                    origin = "file"
+                    state = "configured"
             result[source] = {
                 "configured": configured,
                 "source": origin,
