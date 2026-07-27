@@ -729,11 +729,15 @@ class ReactBackendHost:
                 ]
             )
         elif provider_name == "gemini":
+            # Valid ids for the public Gemini API (generativelanguage). Note
+            # `gemini-3.6-flash` is NOT one — the Gemini-3 flash id there is
+            # `gemini-3-flash-preview`; Antigravity's `gemini-3-flash` is a
+            # different (Cloud Code Assist) service.
             families.extend(
                 [
-                    ("gemini-3.6-flash", "Gemini 3.6 Flash"),
-                    ("gemini-2.5-pro", "Gemini Pro"),
-                    ("gemini-2.5-flash", "Gemini Flash"),
+                    ("gemini-2.5-flash", "Gemini 2.5 Flash"),
+                    ("gemini-2.5-pro", "Gemini 2.5 Pro"),
+                    ("gemini-2.0-flash", "Gemini 2.0 Flash"),
                 ]
             )
         elif provider_name == "minimax":
