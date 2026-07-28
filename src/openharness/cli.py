@@ -1356,12 +1356,16 @@ _PROJECT_BUILD_GUIDANCE = (
 )
 
 _GRAPH_GUIDANCE = (
-    "\n\nA code knowledge-graph of this project has ALREADY been built for you at "
-    "`graphify-out/` (deterministic AST extraction — no model calls). Before changing "
-    "existing code you MUST consult it rather than guessing at the structure: read "
-    "`graphify-out/GRAPH_REPORT.md` for the overview, and use `graphify explain \"<name>\"` "
-    "(or `graphify path \"A\" \"B\"`) via Bash to inspect specific functions/files and how "
-    "they connect. Do not re-run `graphify update` — the graph is already current."
+    "\n\n## Code map of this project\n"
+    "A deterministic AST code-graph was built immediately before this turn; its report is "
+    "reproduced below. This is the authoritative map of the project's structure — the god "
+    "nodes are its core abstractions and the community hubs are the natural entry points. "
+    "Use it to decide which files matter, and keep your changes consistent with the shape "
+    "it shows.\n"
+    "To go deeper, call the `code_graph` tool: `operation='explain'` for what a "
+    "function/class connects to, `operation='path'` for how two things relate. The graph is "
+    "current — only use `operation='refresh'` after you change code.\n\n"
+    "```\n{report}\n```"
 )
 
 _SPOKES_GUIDANCE = (
@@ -1391,11 +1395,20 @@ def _project_guidance_for(project_dir: "Path") -> str:
     The graph/lint instructions are only appended when they actually apply, so
     the agent is never told to consult a graph that does not exist.
     """
-    from openharness.projects.analysis import count_source_files, has_code_graph, spokes_available
+    from openharness.projects.analysis import (
+        code_graph_summary,
+        count_source_files,
+        spokes_available,
+    )
 
     guidance = _PROJECT_BUILD_GUIDANCE
-    if has_code_graph(project_dir):
-        guidance += _GRAPH_GUIDANCE
+    # Inline the map rather than pointing at it. Both weaker mechanisms were tried
+    # and measured: an explicit "you MUST consult the graph" instruction was
+    # ignored, and so was offering the `code_graph` tool. Putting the structure in
+    # context is what actually guarantees the agent sees it.
+    report = code_graph_summary(project_dir)
+    if report:
+        guidance += _GRAPH_GUIDANCE.format(report=report)
     if spokes_available() and count_source_files(project_dir) >= _SPOKES_MIN_MODULES:
         guidance += _SPOKES_GUIDANCE
     return guidance

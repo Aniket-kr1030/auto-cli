@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 GRAPH_DIR = "graphify-out"
+GRAPH_REPORT = "GRAPH_REPORT.md"
 SPOKES_CONFIG = "spokes.config.json"
 _TIMEOUT_SECONDS = 180.0
 
@@ -211,3 +212,28 @@ def run_spokes_check(project_dir: Path | str) -> AnalysisResult:
 def has_code_graph(project_dir: Path | str) -> bool:
     """True when a graphify graph is present for this project."""
     return (Path(project_dir) / GRAPH_DIR / "graph.json").is_file()
+
+
+def code_graph_summary(project_dir: Path | str, *, max_chars: int = 6000) -> str:
+    """Return the graph report's text, for placing directly in the agent's context.
+
+    Measured, not assumed: an agent told it "MUST consult the graph" ignored the
+    instruction, and an agent *given* a `code_graph` tool did not call it either —
+    on a small project it simply reads the files. The only mechanism that
+    reliably puts the structure in front of the model is to include it, so the
+    overview is inlined and the tool is left for drill-down.
+
+    Truncated (with a pointer to the tool) so a large project cannot flood the
+    context window.
+    """
+    path = Path(project_dir) / GRAPH_DIR / GRAPH_REPORT
+    try:
+        text = path.read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+    if len(text) <= max_chars:
+        return text
+    return (
+        text[:max_chars].rstrip()
+        + "\n\n… truncated — use the `code_graph` tool for the rest."
+    )

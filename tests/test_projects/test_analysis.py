@@ -157,3 +157,20 @@ def test_classify_detects_new_and_modified_files():
     assert analysis.classify_build_outcome(before, {"a.py": (10, 123), "b.py": (5, 9)}) == "succeeded"
     assert analysis.classify_build_outcome(before, {"a.py": (11, 456)}) == "succeeded"
     assert analysis.classify_build_outcome(before, {"c.py": (1, 1)}) == "succeeded"
+
+
+def test_code_graph_summary_returns_report(tmp_path: Path):
+    _write(tmp_path / "graphify-out" / "GRAPH_REPORT.md", "# Graph Report\n\nGod Nodes: Task\n")
+    assert "God Nodes: Task" in analysis.code_graph_summary(tmp_path)
+
+
+def test_code_graph_summary_truncates_large_report(tmp_path: Path):
+    _write(tmp_path / "graphify-out" / "GRAPH_REPORT.md", "x" * 20_000)
+    summary = analysis.code_graph_summary(tmp_path, max_chars=500)
+    assert len(summary) < 700
+    assert "truncated" in summary
+    assert "code_graph" in summary  # points at the tool for the rest
+
+
+def test_code_graph_summary_absent_is_empty(tmp_path: Path):
+    assert analysis.code_graph_summary(tmp_path) == ""

@@ -17,6 +17,7 @@ from openharness.tools.exit_worktree_tool import ExitWorktreeTool
 from openharness.tools.file_edit_tool import FileEditTool
 from openharness.tools.file_read_tool import FileReadTool
 from openharness.tools.file_write_tool import FileWriteTool
+from openharness.tools.code_graph_tool import CodeGraphTool
 from openharness.tools.glob_tool import GlobTool
 from openharness.tools.grep_tool import GrepTool
 from openharness.tools.image_generation_tool import ImageGenerationTool
@@ -58,6 +59,7 @@ def create_default_tool_registry(mcp_manager=None) -> ToolRegistry:
         LspTool(),
         McpAuthTool(),
         GlobTool(),
+        CodeGraphTool(),
         GrepTool(),
         ImageToTextTool(),
         ImageGenerationTool(),
@@ -108,6 +110,7 @@ def create_compact_tool_registry(mcp_manager=None) -> ToolRegistry:
         FileWriteTool(),
         FileEditTool(),
         GlobTool(),
+        CodeGraphTool(),
         GrepTool(),
         SkillTool(),
         WebFetchTool(),
@@ -128,5 +131,6 @@ __all__ = [
     "ToolRegistry",
     "ToolResult",
     "create_default_tool_registry",
+    "CodeGraphTool",
     "create_compact_tool_registry",
 ]
