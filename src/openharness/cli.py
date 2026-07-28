@@ -1528,6 +1528,44 @@ def project_update_cmd(
     print(f"\nProject updated: {project_dir}", flush=True)
 
 
+@project_app.command("open")
+def project_open_cmd(
+    name: str = typer.Argument(..., help="Project name or path"),
+    prompt: str | None = typer.Argument(None, help="Optional first message to send"),
+    model: str | None = typer.Option(None, "--model", "-m", help="Model override for this session"),
+) -> None:
+    """Open an interactive session inside an existing project.
+
+    The conversational counterpart to `oh project update`: same project working
+    directory and build guidance, but you stay in the loop instead of the agent
+    running headless to completion.
+    """
+    import asyncio
+
+    from openharness.projects import ProjectStore
+    from openharness.projects.manager import ProjectNotFoundError
+    from openharness.ui.app import run_repl
+
+    store = ProjectStore()
+    try:
+        project_dir = store.open_for_update(name)
+    except ProjectNotFoundError as exc:
+        print(f"Error: {exc} Use `oh project new` to create it.", file=sys.stderr)
+        raise typer.Exit(1)
+
+    # Index first so the session starts from a current code graph.
+    _analyze_project(project_dir, phase="pre")
+    print(f"Opening session in {project_dir} ...\n", flush=True)
+    asyncio.run(
+        run_repl(
+            prompt=prompt,
+            cwd=str(project_dir),
+            model=model,
+            append_system_prompt=_project_guidance_for(project_dir),
+        )
+    )
+
+
 @project_app.command("adopt")
 def project_adopt_cmd(
     path: str = typer.Argument(..., help="Directory to adopt: a name under the projects root, or a path"),
@@ -2923,6 +2961,7 @@ def main(
             backend_only=backend_only,
             base_url=base_url,
             system_prompt=system_prompt,
+            append_system_prompt=append_system_prompt,
             api_key=api_key,
             api_format=api_format,
             permission_mode=permission_mode,

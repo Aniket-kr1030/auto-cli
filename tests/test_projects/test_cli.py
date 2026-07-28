@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from typer.testing import CliRunner
 
 from openharness.cli import app
@@ -154,3 +156,63 @@ def test_update_that_changes_nothing_is_recorded_unchanged(monkeypatch, tmp_path
     assert result.exit_code == 0  # not a hard failure — the agent may decide no change is needed
     assert "unchanged" in result.output
     assert store.read_manifest(project)["builds"][-1]["status"] == "unchanged"
+
+
+def test_append_system_prompt_reaches_the_runtime(monkeypatch, tmp_path: Path):
+    """Regression: build_runtime silently dropped append_system_prompt."""
+    import asyncio
+
+    from openharness.ui import runtime as rt
+
+    captured: dict = {}
+
+    def fake_load_settings():
+        from openharness.config.settings import Settings
+
+        return Settings(api_key="k", system_prompt="BASE")
+
+    monkeypatch.setattr(rt, "load_settings", fake_load_settings)
+
+    # Stop after the settings are resolved — that is all this regression covers.
+    class _Stop(Exception):
+        pass
+
+    def fake_load_plugins(settings, cwd, extra_roots=None):
+        captured["system_prompt"] = settings.system_prompt
+        raise _Stop
+
+    monkeypatch.setattr(rt, "load_plugins", fake_load_plugins)
+
+    with pytest.raises(_Stop):
+        asyncio.run(
+            rt.build_runtime(cwd=str(tmp_path), append_system_prompt="EXTRA GUIDANCE")
+        )
+
+    assert captured["system_prompt"] == "BASE\n\nEXTRA GUIDANCE"
+
+
+def test_project_open_requires_existing_project(monkeypatch, tmp_path: Path):
+    monkeypatch.setenv("OPENHARNESS_PROJECTS_DIR", str(tmp_path / "root"))
+    result = CliRunner().invoke(app, ["project", "open", "ghost"])
+    assert result.exit_code == 1
+    assert "No project" in result.output
+
+
+def test_project_open_starts_session_in_project_dir(monkeypatch, tmp_path: Path):
+    monkeypatch.setenv("OPENHARNESS_PROJECTS_DIR", str(tmp_path / "root"))
+    store = ProjectStore(tmp_path / "root")
+    project = store.create("live")
+
+    seen: dict = {}
+
+    async def fake_repl(**kwargs):
+        seen.update(kwargs)
+
+    monkeypatch.setattr("openharness.ui.app.run_repl", fake_repl)
+
+    result = CliRunner().invoke(app, ["project", "open", "live", "hello there"])
+
+    assert result.exit_code == 0, result.output
+    assert seen["cwd"] == str(project)
+    assert seen["prompt"] == "hello there"
+    assert "dedicated project directory" in seen["append_system_prompt"]

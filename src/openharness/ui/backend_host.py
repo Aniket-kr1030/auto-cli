@@ -54,6 +54,7 @@ class BackendHostConfig:
     effort: str | None = None
     base_url: str | None = None
     system_prompt: str | None = None
+    append_system_prompt: str | None = None
     api_key: str | None = None
     api_format: str | None = None
     active_profile: str | None = None
@@ -96,6 +97,7 @@ class ReactBackendHost:
             effort=self._config.effort,
             base_url=self._config.base_url,
             system_prompt=self._config.system_prompt,
+            append_system_prompt=self._config.append_system_prompt,
             api_key=self._config.api_key,
             api_format=self._config.api_format,
             active_profile=self._config.active_profile,
@@ -900,6 +902,7 @@ async def run_backend_host(
     effort: str | None = None,
     base_url: str | None = None,
     system_prompt: str | None = None,
+    append_system_prompt: str | None = None,
     api_key: str | None = None,
     api_format: str | None = None,
     active_profile: str | None = None,
@@ -925,6 +928,7 @@ async def run_backend_host(
             effort=effort,
             base_url=base_url,
             system_prompt=system_prompt,
+            append_system_prompt=append_system_prompt,
             api_key=api_key,
             api_format=api_format,
             active_profile=active_profile,

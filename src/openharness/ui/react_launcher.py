@@ -86,6 +86,7 @@ def build_backend_command(
     effort: str | None = None,
     base_url: str | None = None,
     system_prompt: str | None = None,
+    append_system_prompt: str | None = None,
     api_key: str | None = None,
     api_format: str | None = None,
     permission_mode: str | None = None,
@@ -104,6 +105,8 @@ def build_backend_command(
         command.extend(["--base-url", base_url])
     if system_prompt:
         command.extend(["--system-prompt", system_prompt])
+    if append_system_prompt:
+        command.extend(["--append-system-prompt", append_system_prompt])
     if api_key:
         command.extend(["--api-key", api_key])
     if api_format:
@@ -122,6 +125,7 @@ async def launch_react_tui(
     effort: str | None = None,
     base_url: str | None = None,
     system_prompt: str | None = None,
+    append_system_prompt: str | None = None,
     api_key: str | None = None,
     api_format: str | None = None,
     permission_mode: str | None = None,
@@ -155,6 +159,7 @@ async def launch_react_tui(
                 effort=effort,
                 base_url=base_url,
                 system_prompt=system_prompt,
+                append_system_prompt=append_system_prompt,
                 api_key=api_key,
                 api_format=api_format,
                 permission_mode=permission_mode,

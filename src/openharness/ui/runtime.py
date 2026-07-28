@@ -295,6 +295,7 @@ async def build_runtime(
     effort: str | None = None,
     base_url: str | None = None,
     system_prompt: str | None = None,
+    append_system_prompt: str | None = None,
     api_key: str | None = None,
     api_format: str | None = None,
     active_profile: str | None = None,
@@ -326,6 +327,14 @@ async def build_runtime(
         "permission_mode": permission_mode,
     }
     settings = load_settings().merge_cli_overrides(**settings_overrides)
+    # Extra guidance layered onto the resolved system prompt (the `--append-system-prompt`
+    # flag and per-project build guidance). Applied after the overrides merge so it
+    # augments rather than replaces whatever system prompt is in effect.
+    if append_system_prompt and append_system_prompt.strip():
+        existing = settings.system_prompt or ""
+        settings = settings.model_copy(
+            update={"system_prompt": f"{existing}\n\n{append_system_prompt.strip()}".strip()}
+        )
     cwd = str(Path(cwd).expanduser().resolve()) if cwd else str(Path.cwd())
     normalized_skill_dirs = tuple(str(Path(path).expanduser().resolve()) for path in (extra_skill_dirs or ()))
     normalized_plugin_roots = tuple(str(Path(path).expanduser().resolve()) for path in (extra_plugin_roots or ()))
