@@ -226,10 +226,7 @@ def test_guidance_omits_graph_section_when_no_graph(tmp_path: Path):
     assert "Code map of this project" not in c._project_guidance_for(project)
 
 
-def test_guidance_names_abstractions_without_pasting_the_report(tmp_path: Path):
-    """Enough signal to make the agent ask for detail; not the whole map."""
-    import openharness.cli as c
-
+def _project_with_graph(tmp_path: Path, source_bytes: int) -> Path:
     project = tmp_path / "proj"
     (project / "graphify-out").mkdir(parents=True)
     (project / "graphify-out" / "GRAPH_REPORT.md").write_text(
@@ -237,11 +234,33 @@ def test_guidance_names_abstractions_without_pasting_the_report(tmp_path: Path):
         "## God Nodes\n1. `Storage` - 28 edges\n" + ("filler " * 5000),
         encoding="utf-8",
     )
+    (project / "app.py").write_text("# pad\n" * (source_bytes // 6), encoding="utf-8")
+    return project
 
+
+def test_guidance_digest_names_abstractions_without_pasting_the_report(tmp_path: Path):
+    """Cheap signal: scale and names, never the whole map."""
+    import openharness.cli as c
+
+    project = _project_with_graph(tmp_path, 1_000)
     guidance = c._project_guidance_for(project)
 
-    assert "Storage" in guidance          # names the abstraction
-    assert "232 nodes" in guidance        # states the scale
-    assert "code_graph" in guidance       # points at the tool for depth
-    assert "filler" not in guidance       # does NOT paste the report
-    assert len(guidance) < 2500           # stays cheap
+    assert "Storage" in guidance      # names the abstraction
+    assert "232 nodes" in guidance    # states the scale
+    assert "filler" not in guidance   # does NOT paste the report
+    assert len(guidance) < 2500       # stays cheap
+
+
+def test_guidance_advertises_tool_only_when_it_is_registered(tmp_path: Path, monkeypatch):
+    """The tool's schema is billed per request, so it is gated on project size —
+    and the prompt must not advertise a tool the agent was not given."""
+    import openharness.cli as c
+    import openharness.projects.analysis as analysis
+
+    monkeypatch.setattr(analysis, "graphify_available", lambda: True)
+
+    small = c._project_guidance_for(_project_with_graph(tmp_path / "s", 1_000))
+    assert "code_graph" not in small
+
+    big = c._project_guidance_for(_project_with_graph(tmp_path / "b", 80_000))
+    assert "code_graph" in big

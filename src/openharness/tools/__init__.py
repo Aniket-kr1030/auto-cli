@@ -46,7 +46,7 @@ from openharness.tools.web_fetch_tool import WebFetchTool
 from openharness.tools.web_search_tool import WebSearchTool
 
 
-def create_default_tool_registry(mcp_manager=None) -> ToolRegistry:
+def create_default_tool_registry(mcp_manager=None, *, include_code_graph: bool = True) -> ToolRegistry:
     """Return the default built-in tool registry."""
     registry = ToolRegistry()
     for tool in (
@@ -59,7 +59,6 @@ def create_default_tool_registry(mcp_manager=None) -> ToolRegistry:
         LspTool(),
         McpAuthTool(),
         GlobTool(),
-        CodeGraphTool(),
         GrepTool(),
         ImageToTextTool(),
         ImageGenerationTool(),
@@ -92,6 +91,8 @@ def create_default_tool_registry(mcp_manager=None) -> ToolRegistry:
         TeamDeleteTool(),
     ):
         registry.register(tool)
+    if include_code_graph:
+        registry.register(CodeGraphTool())
     if mcp_manager is not None:
         registry.register(ListMcpResourcesTool(mcp_manager))
         registry.register(ReadMcpResourceTool(mcp_manager))
@@ -100,7 +101,7 @@ def create_default_tool_registry(mcp_manager=None) -> ToolRegistry:
     return registry
 
 
-def create_compact_tool_registry(mcp_manager=None) -> ToolRegistry:
+def create_compact_tool_registry(mcp_manager=None, *, include_code_graph: bool = True) -> ToolRegistry:
     """Return a lightweight tool registry containing core tools for local or low-context models."""
     registry = ToolRegistry()
     for tool in (
@@ -110,7 +111,6 @@ def create_compact_tool_registry(mcp_manager=None) -> ToolRegistry:
         FileWriteTool(),
         FileEditTool(),
         GlobTool(),
-        CodeGraphTool(),
         GrepTool(),
         SkillTool(),
         WebFetchTool(),
@@ -118,6 +118,8 @@ def create_compact_tool_registry(mcp_manager=None) -> ToolRegistry:
         TodoWriteTool(),
     ):
         registry.register(tool)
+    if include_code_graph:
+        registry.register(CodeGraphTool())
     if mcp_manager is not None:
         registry.register(ListMcpResourcesTool(mcp_manager))
         registry.register(ReadMcpResourceTool(mcp_manager))

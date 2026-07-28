@@ -19,7 +19,7 @@ import shutil
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from openharness.tools.base import BaseTool, ToolExecutionContext, ToolResult
 
@@ -32,21 +32,24 @@ _MAX_OUTPUT = 20_000
 class CodeGraphInput(BaseModel):
     """Arguments for the code_graph tool."""
 
-    operation: Literal["overview", "explain", "path", "refresh"] = Field(
-        default="overview",
-        description=(
-            "overview: the project's structure — core abstractions, modules and hubs. "
-            "explain: what one function/class/file is and what connects to it. "
-            "path: how two nodes are connected. "
-            "refresh: rebuild the graph after code changes."
-        ),
-    )
-    name: str = Field(
-        default="",
-        description="Node to explain, or the start node for `path` (e.g. a function or class name).",
-    )
-    target: str = Field(default="", description="End node, for `path` only.")
-    root: str | None = Field(default=None, description="Project directory (defaults to the working directory).")
+    operation: Literal["overview", "explain", "path", "refresh"] = "overview"
+    name: str = ""
+    target: str = ""
+    root: str | None = None
+
+
+# Hand-written rather than derived from the model: pydantic emits per-field
+# `title`/`description` keys and an `anyOf` for the optional root, which measured
+# 241 tokens — charged on every request. This says the same thing in a fraction
+# of that, and the operations are already documented in `description` above.
+_INPUT_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "operation": {"type": "string", "enum": ["overview", "explain", "path", "refresh"]},
+        "name": {"type": "string", "description": "node for explain, or start node for path"},
+        "target": {"type": "string", "description": "end node for path"},
+    },
+}
 
 
 class CodeGraphTool(BaseTool):
@@ -54,17 +57,15 @@ class CodeGraphTool(BaseTool):
 
     name = "code_graph"
     description = (
-        "Query this project's code knowledge-graph (functions, classes, calls, imports, "
-        "inheritance), extracted deterministically from the AST — no model calls, no network.\n"
-        "Use this FIRST to orient yourself in an existing codebase, before reading files: one "
-        "call returns the structure that would otherwise take many reads to infer.\n"
-        "- operation='overview': core abstractions, modules and navigation hubs\n"
-        "- operation='explain', name='Foo': what Foo is and what connects to it\n"
-        "- operation='path', name='A', target='B': how two things are connected\n"
-        "- operation='refresh': rebuild the graph after you change code\n"
-        "Then read only the specific files you actually need to edit."
+        "Map this codebase without reading it: AST-derived structure (calls, imports, "
+        "inheritance). Prefer over reading files to find your way around.\n"
+        "overview: core abstractions and layout | explain(name): what connects to X | "
+        "path(name,target): how two things relate | refresh: after you edit code."
     )
     input_model = CodeGraphInput
+
+    def to_api_schema(self) -> dict:
+        return {"name": self.name, "description": self.description, "input_schema": _INPUT_SCHEMA}
 
     def is_read_only(self, arguments: CodeGraphInput) -> bool:
         return arguments.operation != "refresh"

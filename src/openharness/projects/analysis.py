@@ -214,6 +214,39 @@ def has_code_graph(project_dir: Path | str) -> bool:
     return (Path(project_dir) / GRAPH_DIR / "graph.json").is_file()
 
 
+# Offering the tool is not free: its schema is sent on every request. Measured
+# on real projects, one call that replaces reading the codebase saves ~32k tokens
+# on a large project but only ~2.7k on a small one — where the agent will just
+# read the files anyway. So only advertise it once a project is big enough that
+# reading it wholesale is genuinely expensive (~15k tokens of source).
+_CODE_GRAPH_MIN_SOURCE_BYTES = 60_000
+
+
+def source_size_bytes(project_dir: Path | str) -> int:
+    """Total size of analyzable source, ignoring vendored/build/graph output."""
+    root = Path(project_dir)
+    if not root.is_dir():
+        return 0
+    total = 0
+    for path in root.rglob("*"):
+        if not path.is_file() or path.suffix.lower() not in _SOURCE_SUFFIXES:
+            continue
+        if any(part in _SKIP_DIRS for part in path.relative_to(root).parts):
+            continue
+        try:
+            total += path.stat().st_size
+        except OSError:
+            continue
+    return total
+
+
+def code_graph_worth_offering(project_dir: Path | str) -> bool:
+    """Whether the `code_graph` tool earns the per-request cost of its schema."""
+    if not graphify_available():
+        return False
+    return source_size_bytes(project_dir) >= _CODE_GRAPH_MIN_SOURCE_BYTES
+
+
 def code_graph_digest(project_dir: Path | str, *, max_nodes: int = 8) -> str:
     """Return a one-line digest of the code graph: scale plus core abstractions.
 

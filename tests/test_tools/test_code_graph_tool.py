@@ -132,8 +132,21 @@ async def test_large_output_is_truncated(tool, tmp_path, monkeypatch):
     assert "truncated" in result.output
 
 
-def test_registered_in_both_registries():
+def test_registration_is_opt_out():
     from openharness.tools import create_compact_tool_registry, create_default_tool_registry
 
-    for registry in (create_default_tool_registry(), create_compact_tool_registry()):
-        assert "code_graph" in [t.name for t in registry.list_tools()]
+    for factory in (create_default_tool_registry, create_compact_tool_registry):
+        assert "code_graph" in [t.name for t in factory().list_tools()]
+        assert "code_graph" not in [
+            t.name for t in factory(include_code_graph=False).list_tools()
+        ]
+
+
+def test_schema_stays_cheap():
+    """The schema is billed on every request, so guard against it creeping back up."""
+    import json
+
+    schema = CodeGraphTool().to_api_schema()
+    # ~152 tokens measured; chars/4 is a safe proxy for a regression guard.
+    assert len(json.dumps(schema)) < 900
+    assert "title" not in json.dumps(schema)  # pydantic noise stays out

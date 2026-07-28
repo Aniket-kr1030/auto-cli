@@ -197,3 +197,29 @@ def test_digest_caps_node_count(tmp_path: Path):
 
 def test_digest_absent_graph_is_empty(tmp_path: Path):
     assert analysis.code_graph_digest(tmp_path) == ""
+
+
+def test_code_graph_gated_off_for_small_projects(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(analysis, "graphify_available", lambda: True)
+    _write(tmp_path / "small.py", "x = 1\n")
+    assert analysis.source_size_bytes(tmp_path) < analysis._CODE_GRAPH_MIN_SOURCE_BYTES
+    assert not analysis.code_graph_worth_offering(tmp_path)
+
+
+def test_code_graph_offered_for_large_projects(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(analysis, "graphify_available", lambda: True)
+    _write(tmp_path / "big.py", "# padding\n" * 12_000)
+    assert analysis.code_graph_worth_offering(tmp_path)
+
+
+def test_code_graph_not_offered_without_graphify(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(analysis, "graphify_available", lambda: False)
+    _write(tmp_path / "big.py", "# padding\n" * 12_000)
+    assert not analysis.code_graph_worth_offering(tmp_path)
+
+
+def test_source_size_ignores_vendored(tmp_path: Path):
+    _write(tmp_path / "a.py", "x" * 100)
+    _write(tmp_path / "node_modules" / "junk.py", "y" * 10_000)
+    _write(tmp_path / ".venv" / "junk.py", "z" * 10_000)
+    assert analysis.source_size_bytes(tmp_path) == 100

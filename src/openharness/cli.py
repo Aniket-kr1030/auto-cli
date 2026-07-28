@@ -1355,13 +1355,16 @@ _PROJECT_BUILD_GUIDANCE = (
     "When done, briefly summarize what you created or changed."
 )
 
-_GRAPH_GUIDANCE = (
-    "\n\nA code graph of this project is already built and current: {digest}.\n"
-    "Use the `code_graph` tool to navigate it rather than opening files to work out the "
-    "structure — `operation='overview'` for the layout, `operation='explain', name='Foo'` for "
-    "what something connects to, `operation='path'` for how two things relate. It answers in "
-    "one call what would otherwise take many reads. Then read only the files you actually "
-    "need to change, and call `operation='refresh'` after changing them."
+_GRAPH_DIGEST_NOTE = "\n\nCode graph of this project (already built and current): {digest}."
+
+# Only appended when the tool is actually registered — advertising a tool the
+# agent has not been given would just waste tokens and invite a failed call.
+_GRAPH_TOOL_NOTE = (
+    "\nNavigate it with the `code_graph` tool rather than opening files to work out the "
+    "structure: `operation='overview'` for the layout, `operation='explain', name='Foo'` for "
+    "what something connects to, `operation='path'` for how two relate. One call answers what "
+    "would otherwise take many reads. Then read only the files you must change, and "
+    "`operation='refresh'` after changing them."
 )
 
 _SPOKES_GUIDANCE = (
@@ -1393,17 +1396,19 @@ def _project_guidance_for(project_dir: "Path") -> str:
     """
     from openharness.projects.analysis import (
         code_graph_digest,
+        code_graph_worth_offering,
         count_source_files,
         spokes_available,
     )
 
     guidance = _PROJECT_BUILD_GUIDANCE
-    # A digest, not the whole report: naming the core abstractions is what makes the
-    # agent reach for the tool, without spending thousands of tokens per turn on a
-    # map the task may not need.
+    # A digest, not the whole report: naming the core abstractions costs ~40 tokens
+    # against ~2,500 for the full map, which the task may not need at all.
     digest = code_graph_digest(project_dir)
     if digest:
-        guidance += _GRAPH_GUIDANCE.format(digest=digest)
+        guidance += _GRAPH_DIGEST_NOTE.format(digest=digest)
+        if code_graph_worth_offering(project_dir):
+            guidance += _GRAPH_TOOL_NOTE
     if spokes_available() and count_source_files(project_dir) >= _SPOKES_MIN_MODULES:
         guidance += _SPOKES_GUIDANCE
     return guidance

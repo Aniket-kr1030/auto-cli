@@ -345,10 +345,15 @@ async def build_runtime(
         resolved_api_client = _resolve_api_client_from_settings(settings)
     mcp_manager = McpClientManager(load_mcp_server_configs(settings, plugins))
     await mcp_manager.connect_all()
+    # The code_graph tool's schema is billed on every request, so only advertise
+    # it where a codebase is big enough that mapping beats reading it.
+    from openharness.projects.analysis import code_graph_worth_offering
+
+    offer_code_graph = code_graph_worth_offering(cwd)
     if settings.active_profile == "lmstudio" or (settings.context_window_tokens and settings.context_window_tokens <= 16384):
-        tool_registry = create_compact_tool_registry(mcp_manager)
+        tool_registry = create_compact_tool_registry(mcp_manager, include_code_graph=offer_code_graph)
     else:
-        tool_registry = create_default_tool_registry(mcp_manager)
+        tool_registry = create_default_tool_registry(mcp_manager, include_code_graph=offer_code_graph)
     # Register plugin-provided tools
     for plugin in plugins:
         if plugin.enabled and plugin.tools:
