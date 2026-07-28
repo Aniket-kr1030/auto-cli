@@ -1444,21 +1444,43 @@ def _analyze_project(project_dir: "Path", *, phase: str) -> None:
 
 
 def _build_and_record(store, project_dir: "Path", *, action: str, prompt: str, model: str | None) -> None:
-    """Run a project build and record it in the manifest, even if it fails."""
+    """Run a project build and record what it actually did, even if it fails.
+
+    The recorded status reflects the project on disk, not merely whether the
+    agent process exited cleanly — a run that writes nothing is reported as
+    ``empty`` (and fails the command) rather than a false ``succeeded``.
+    """
+    from openharness.projects.analysis import classify_build_outcome, snapshot_project
+
     provider, used_model = _project_provider_model(model)
     # Index existing code first so the agent can consult a real graph instead of
     # being trusted to remember to build one (it reliably does not).
     _analyze_project(project_dir, phase="pre")
+    before = snapshot_project(project_dir)
     status = "failed"
     try:
         _run_project_build(project_dir, prompt, model=model)
-        status = "succeeded"
+        status = classify_build_outcome(before, snapshot_project(project_dir))
     finally:
         store.record_build(
             project_dir, action=action, prompt=prompt, model=used_model, provider=provider, status=status
         )
-        if status == "succeeded":
+        if status in {"succeeded", "unchanged"}:
             _analyze_project(project_dir, phase="post")
+
+    if status == "empty":
+        print(
+            f"Error: the build produced no files in {project_dir}.\n"
+            "  The backend may have written elsewhere (e.g. its own scratch directory) "
+            "or produced no output at all. Recorded as 'empty'.",
+            file=sys.stderr,
+        )
+        raise typer.Exit(1)
+    if status == "unchanged":
+        print(
+            f"Warning: the build left every file in {project_dir} unchanged.",
+            file=sys.stderr,
+        )
 
 
 @project_app.command("new")

@@ -131,3 +131,29 @@ def test_ensure_spokes_config_never_overwrites(tmp_path: Path, monkeypatch):
     result = analysis.ensure_spokes_config(tmp_path)
     assert not result.ran
     assert cfg.read_text() == '{"mine": true}'
+
+
+def test_snapshot_ignores_manifest_and_tool_output(tmp_path: Path):
+    _write(tmp_path / "app.py")
+    _write(tmp_path / ".oh-project.json", "{}")
+    _write(tmp_path / "graphify-out" / "graph.json", "{}")
+    _write(tmp_path / "node_modules" / "x" / "y.js")
+
+    snap = analysis.snapshot_project(tmp_path)
+    assert set(snap) == {"app.py"}
+
+
+def test_classify_empty_build():
+    assert analysis.classify_build_outcome({}, {}) == "empty"
+
+
+def test_classify_unchanged_build():
+    state = {"a.py": (10, 123)}
+    assert analysis.classify_build_outcome(state, dict(state)) == "unchanged"
+
+
+def test_classify_detects_new_and_modified_files():
+    before = {"a.py": (10, 123)}
+    assert analysis.classify_build_outcome(before, {"a.py": (10, 123), "b.py": (5, 9)}) == "succeeded"
+    assert analysis.classify_build_outcome(before, {"a.py": (11, 456)}) == "succeeded"
+    assert analysis.classify_build_outcome(before, {"c.py": (1, 1)}) == "succeeded"

@@ -118,3 +118,39 @@ def test_project_list(monkeypatch, tmp_path: Path):
     assert result.exit_code == 0
     assert "alpha" in result.output
     assert "beta" in result.output
+
+
+def test_build_that_writes_nothing_is_recorded_empty(monkeypatch, tmp_path: Path):
+    """An agent that exits cleanly without writing must not be a false success."""
+    monkeypatch.setenv("OPENHARNESS_PROJECTS_DIR", str(tmp_path / "root"))
+    monkeypatch.setattr("openharness.cli._run_project_build", lambda d, p, *, model: None)
+    monkeypatch.setattr(
+        "openharness.cli._project_provider_model",
+        lambda model: ("antigravity-subscription", model or "gemini-3-flash"),
+    )
+
+    result = CliRunner().invoke(app, ["project", "new", "ghost-town", "build something"])
+
+    assert result.exit_code == 1
+    assert "produced no files" in result.output
+    manifest = ProjectStore(tmp_path / "root").read_manifest(tmp_path / "root" / "ghost-town")
+    assert manifest["builds"][-1]["status"] == "empty"
+
+
+def test_update_that_changes_nothing_is_recorded_unchanged(monkeypatch, tmp_path: Path):
+    monkeypatch.setenv("OPENHARNESS_PROJECTS_DIR", str(tmp_path / "root"))
+    store = ProjectStore(tmp_path / "root")
+    project = store.create("static")
+    (project / "index.html").write_text("<html>", encoding="utf-8")
+
+    monkeypatch.setattr("openharness.cli._run_project_build", lambda d, p, *, model: None)
+    monkeypatch.setattr(
+        "openharness.cli._project_provider_model",
+        lambda model: ("antigravity-subscription", model or "gemini-3-flash"),
+    )
+
+    result = CliRunner().invoke(app, ["project", "update", "static", "tweak it"])
+
+    assert result.exit_code == 0  # not a hard failure — the agent may decide no change is needed
+    assert "unchanged" in result.output
+    assert store.read_manifest(project)["builds"][-1]["status"] == "unchanged"

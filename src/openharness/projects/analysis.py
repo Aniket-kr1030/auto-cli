@@ -72,6 +72,53 @@ def count_source_files(project_dir: Path | str) -> int:
     return total
 
 
+def snapshot_project(project_dir: Path | str) -> dict[str, tuple[int, int]]:
+    """Map each project file to ``(size, mtime_ns)``, for before/after comparison.
+
+    Covers *every* file type (a web project's `index.html` counts just as much as
+    a `.py`), but skips the manifest and the tooling's own output so a build is
+    never credited for artifacts the harness itself produced.
+    """
+    from openharness.projects.manager import MANIFEST_NAME
+
+    root = Path(project_dir)
+    snapshot: dict[str, tuple[int, int]] = {}
+    if not root.is_dir():
+        return snapshot
+    for path in root.rglob("*"):
+        if not path.is_file():
+            continue
+        rel = path.relative_to(root)
+        if rel.name == MANIFEST_NAME or any(part in _SKIP_DIRS for part in rel.parts):
+            continue
+        try:
+            stat = path.stat()
+        except OSError:  # vanished mid-walk; treat as absent
+            continue
+        snapshot[str(rel)] = (stat.st_size, stat.st_mtime_ns)
+    return snapshot
+
+
+def classify_build_outcome(
+    before: dict[str, tuple[int, int]], after: dict[str, tuple[int, int]]
+) -> str:
+    """Classify what a build actually did to the project.
+
+    ``empty``     — the project holds no files at all; the build produced nothing.
+    ``unchanged`` — files exist but not one was added, removed, or modified.
+    ``succeeded`` — real changes landed on disk.
+
+    A build whose agent exits cleanly without writing anything (for example when
+    the backend wrote to its own scratch directory) must not be recorded as a
+    success — the manifest is supposed to describe the project, not the process.
+    """
+    if not after:
+        return "empty"
+    if after == before:
+        return "unchanged"
+    return "succeeded"
+
+
 def _run(cmd: list[str], cwd: Path) -> tuple[bool, str]:
     try:
         proc = subprocess.run(
