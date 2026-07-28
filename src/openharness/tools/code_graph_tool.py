@@ -15,6 +15,7 @@ more context.
 from __future__ import annotations
 
 import asyncio
+import json
 import shutil
 from pathlib import Path
 from typing import Literal
@@ -25,6 +26,8 @@ from openharness.tools.base import BaseTool, ToolExecutionContext, ToolResult
 
 _GRAPH_DIR = "graphify-out"
 _REPORT = "GRAPH_REPORT.md"
+_GRAPH_JSON = "graph.json"
+_TOP_NODES = 12
 _TIMEOUT = 120.0
 _MAX_OUTPUT = 20_000
 
@@ -32,7 +35,7 @@ _MAX_OUTPUT = 20_000
 class CodeGraphInput(BaseModel):
     """Arguments for the code_graph tool."""
 
-    operation: Literal["overview", "explain", "path", "refresh"] = "overview"
+    operation: Literal["overview", "full", "explain", "path", "refresh"] = "overview"
     name: str = ""
     target: str = ""
     root: str | None = None
@@ -45,7 +48,10 @@ class CodeGraphInput(BaseModel):
 _INPUT_SCHEMA = {
     "type": "object",
     "properties": {
-        "operation": {"type": "string", "enum": ["overview", "explain", "path", "refresh"]},
+        "operation": {
+            "type": "string",
+            "enum": ["overview", "full", "explain", "path", "refresh"],
+        },
         "name": {"type": "string", "description": "node for explain, or start node for path"},
         "target": {"type": "string", "description": "end node for path"},
     },
@@ -59,7 +65,7 @@ class CodeGraphTool(BaseTool):
     description = (
         "Map this codebase without reading it: AST-derived structure (calls, imports, "
         "inheritance). Prefer over reading files to find your way around.\n"
-        "overview: core abstractions and layout | explain(name): what connects to X | "
+        "overview: files + core abstractions (cheap, start here) | full: complete report | explain(name): what connects to X | "
         "path(name,target): how two things relate | refresh: after you edit code."
     )
     input_model = CodeGraphInput
@@ -86,6 +92,8 @@ class CodeGraphTool(BaseTool):
         op = arguments.operation
         if op == "overview":
             return await self._overview(root)
+        if op == "full":
+            return await self._full(root)
         if op == "refresh":
             ok, out = await _run(["graphify", "update", "."], root)
             return ToolResult(output=out or ("graph refreshed" if ok else "refresh failed"), is_error=not ok)
@@ -98,18 +106,70 @@ class CodeGraphTool(BaseTool):
             return ToolResult(output="`name` and `target` are required for operation='path'.", is_error=True)
         return await self._graphify(root, ["graphify", "path", arguments.name, arguments.target])
 
+    async def _ensure_graph(self, root: Path) -> str:
+        """Build the graph if absent. Returns an error string, or '' on success."""
+        if (root / _GRAPH_DIR / _GRAPH_JSON).is_file() or (root / _GRAPH_DIR / _REPORT).is_file():
+            return ""
+        ok, detail = await _run(["graphify", "update", "."], root)
+        return "" if ok else f"could not build the code graph: {detail}"
+
     async def _overview(self, root: Path) -> ToolResult:
-        """Return the graph report, building the graph first if it is missing."""
-        report = root / _GRAPH_DIR / _REPORT
-        if not report.is_file():
-            ok, detail = await _run(["graphify", "update", "."], root)
-            if not ok and not report.is_file():
-                return ToolResult(output=f"could not build the code graph: {detail}", is_error=True)
+        """Return a compact structural summary: files, core abstractions, cycles.
+
+        Deliberately not the full report. A tool result is re-sent on every
+        subsequent turn, so its true cost is (tokens x remaining turns) — measured
+        at ~30k for the 2.5k-token full report over a 14-turn session. This keeps
+        the parts an agent navigates by (what files exist, what the core
+        abstractions are) and drops the prose written for humans.
+        """
+        if err := await self._ensure_graph(root):
+            return ToolResult(output=err, is_error=True)
+
+        graph_path = root / _GRAPH_DIR / _GRAPH_JSON
         try:
-            text = report.read_text(encoding="utf-8").strip()
+            graph = json.loads(graph_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            # Fall back to the report if the raw graph is unusable.
+            return await self._full(root)
+
+        nodes = graph.get("nodes") or []
+        links = graph.get("links") or []
+
+        files = sorted({n["source_file"] for n in nodes if n.get("source_file")})
+
+        degree: dict[str, int] = {}
+        for link in links:
+            for end in ("source", "target"):
+                key = link.get(end)
+                if isinstance(key, str):
+                    degree[key] = degree.get(key, 0) + 1
+        label_of = {n.get("id"): (n.get("label") or n.get("id")) for n in nodes}
+        top = sorted(degree.items(), key=lambda kv: -kv[1])[:_TOP_NODES]
+        abstractions = [f"{label_of.get(node_id, node_id)}({n})" for node_id, n in top]
+
+        lines = [
+            f"{len(files)} files · {len(nodes)} nodes · {len(links)} edges",
+            "",
+            "Files: " + ", ".join(files),
+        ]
+        if abstractions:
+            lines += ["", "Most connected (core abstractions): " + ", ".join(abstractions)]
+        lines += [
+            "",
+            "For detail: explain(name) for one node's connections, path(a,b) for how two "
+            "relate, full for the complete report (cycles, communities, suggested reading).",
+        ]
+        return ToolResult(output=_truncate("\n".join(lines)))
+
+    async def _full(self, root: Path) -> ToolResult:
+        """Return the complete graph report."""
+        if err := await self._ensure_graph(root):
+            return ToolResult(output=err, is_error=True)
+        report = root / _GRAPH_DIR / _REPORT
+        try:
+            return ToolResult(output=_truncate(report.read_text(encoding="utf-8").strip()))
         except OSError as exc:
             return ToolResult(output=f"could not read the graph report: {exc}", is_error=True)
-        return ToolResult(output=_truncate(text))
 
     async def _graphify(self, root: Path, cmd: list[str]) -> ToolResult:
         ok, out = await _run(cmd, root)

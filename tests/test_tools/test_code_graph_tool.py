@@ -24,6 +24,27 @@ def _write_report(root: Path, text: str = "# Graph Report\n\nGod Nodes: Storage\
     (out / "GRAPH_REPORT.md").write_text(text, encoding="utf-8")
 
 
+def _write_graph(root: Path) -> None:
+    """A minimal networkx node-link graph, as graphify emits."""
+    import json as _json
+
+    out = root / "graphify-out"
+    out.mkdir(parents=True, exist_ok=True)
+    graph = {
+        "nodes": [
+            {"id": "storage", "label": "Storage", "source_file": "app/storage.py"},
+            {"id": "service", "label": "Service", "source_file": "app/service.py"},
+            {"id": "cli", "label": "Cli", "source_file": "app/cli.py"},
+        ],
+        "links": [
+            {"source": "service", "target": "storage"},
+            {"source": "cli", "target": "service"},
+            {"source": "cli", "target": "storage"},
+        ],
+    }
+    (out / "graph.json").write_text(_json.dumps(graph), encoding="utf-8")
+
+
 @pytest.mark.asyncio
 async def test_reports_clearly_when_graphify_missing(tool, tmp_path, monkeypatch):
     monkeypatch.setattr(cgt.shutil, "which", lambda _n: None)
@@ -150,3 +171,42 @@ def test_schema_stays_cheap():
     # ~152 tokens measured; chars/4 is a safe proxy for a regression guard.
     assert len(json.dumps(schema)) < 900
     assert "title" not in json.dumps(schema)  # pydantic noise stays out
+
+
+@pytest.mark.asyncio
+async def test_overview_is_compact_and_lists_files(tool, tmp_path, monkeypatch):
+    """The default overview must stay small: it is re-sent on every later turn."""
+    _write_graph(tmp_path)
+    _write_report(tmp_path, "# Graph Report\n" + ("verbose human prose\n" * 500))
+    monkeypatch.setattr(cgt.shutil, "which", lambda _n: "/usr/local/bin/graphify")
+
+    result = await tool.execute(CodeGraphInput(operation="overview"), _ctx(tmp_path))
+
+    assert not result.is_error
+    assert "3 files" in result.output
+    # The file inventory is included, so the agent need not glob for it.
+    assert "app/storage.py" in result.output and "app/cli.py" in result.output
+    # Core abstractions are ranked by connectivity.
+    assert "Storage" in result.output
+    # The human-facing prose from the report is NOT included.
+    assert "verbose human prose" not in result.output
+    assert len(result.output) < 1500
+
+
+@pytest.mark.asyncio
+async def test_full_returns_the_whole_report(tool, tmp_path, monkeypatch):
+    _write_graph(tmp_path)
+    _write_report(tmp_path, "# Graph Report\nverbose human prose\n")
+    monkeypatch.setattr(cgt.shutil, "which", lambda _n: "/usr/local/bin/graphify")
+
+    result = await tool.execute(CodeGraphInput(operation="full"), _ctx(tmp_path))
+    assert "verbose human prose" in result.output
+
+
+@pytest.mark.asyncio
+async def test_overview_falls_back_to_report_without_graph_json(tool, tmp_path, monkeypatch):
+    _write_report(tmp_path, "# Graph Report\nfallback content\n")
+    monkeypatch.setattr(cgt.shutil, "which", lambda _n: "/usr/local/bin/graphify")
+
+    result = await tool.execute(CodeGraphInput(operation="overview"), _ctx(tmp_path))
+    assert "fallback content" in result.output
