@@ -158,3 +158,42 @@ def test_list_projects_sorted_by_updated(tmp_path: Path):
 
 def test_list_projects_empty_root(tmp_path: Path):
     assert ProjectStore(tmp_path / "nope").list_projects() == []
+
+
+def test_adopt_existing_dir_writes_manifest(tmp_path: Path):
+    store = ProjectStore(tmp_path)
+    existing = tmp_path / "legacy-app"
+    existing.mkdir()
+    (existing / "app.py").write_text("print('hi')", encoding="utf-8")
+
+    project = store.adopt("legacy-app")
+
+    assert project == existing
+    manifest = store.read_manifest(project)
+    assert manifest["name"] == "legacy-app"
+    assert manifest["adopted"] is True
+    assert manifest["builds"] == []
+    # Contents are untouched.
+    assert (existing / "app.py").read_text() == "print('hi')"
+    # It is now updatable.
+    assert store.open_for_update("legacy-app") == existing
+
+
+def test_adopt_custom_display_name(tmp_path: Path):
+    store = ProjectStore(tmp_path)
+    (tmp_path / "x-agent").mkdir()
+    project = store.adopt("x-agent", name="X Agent")
+    assert store.read_manifest(project)["name"] == "X Agent"
+
+
+def test_adopt_refuses_missing_dir(tmp_path: Path):
+    store = ProjectStore(tmp_path)
+    with pytest.raises(ProjectNotFoundError):
+        store.adopt("nope")
+
+
+def test_adopt_refuses_existing_project(tmp_path: Path):
+    store = ProjectStore(tmp_path)
+    store.create("already")
+    with pytest.raises(ProjectExistsError, match="already an oh project"):
+        store.adopt("already")

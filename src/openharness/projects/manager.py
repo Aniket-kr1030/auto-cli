@@ -111,6 +111,33 @@ class ProjectStore:
         )
         return target
 
+    def adopt(self, name_or_path: str, *, name: str | None = None) -> Path:
+        """Track an existing directory as an oh project.
+
+        For work that predates the project system, or was built by running the
+        agent directly in a directory: writes the manifest so the directory
+        becomes a first-class project (`list`/`update`/build history). The
+        directory's contents are left untouched, and an existing project is
+        never re-initialised.
+        """
+        target = self.resolve(name_or_path)
+        if not target.is_dir():
+            raise ProjectNotFoundError(f"No directory at {target}.")
+        if (target / MANIFEST_NAME).exists():
+            raise ProjectExistsError(f"{target} is already an oh project.")
+        now = time.time()
+        self._write_manifest(
+            target,
+            {
+                "name": name or target.name,
+                "created_at": now,
+                "updated_at": now,
+                "adopted": True,
+                "builds": [],
+            },
+        )
+        return target
+
     def open_for_update(self, name_or_path: str) -> Path:
         """Return an existing project directory, or raise if it isn't one.
 

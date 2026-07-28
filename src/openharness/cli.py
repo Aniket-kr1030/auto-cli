@@ -1528,6 +1528,32 @@ def project_update_cmd(
     print(f"\nProject updated: {project_dir}", flush=True)
 
 
+@project_app.command("adopt")
+def project_adopt_cmd(
+    path: str = typer.Argument(..., help="Directory to adopt: a name under the projects root, or a path"),
+    name: str | None = typer.Option(None, "--name", help="Display name (default: the directory name)"),
+    analyze: bool = typer.Option(True, "--analyze/--no-analyze", help="Index the code after adopting"),
+) -> None:
+    """Track an existing directory as an oh project.
+
+    For work built before the project system existed, or by running the agent
+    directly in a directory. Contents are left untouched.
+    """
+    from openharness.projects import ProjectStore
+    from openharness.projects.manager import ProjectExistsError, ProjectNotFoundError
+
+    store = ProjectStore()
+    try:
+        project_dir = store.adopt(path, name=name)
+    except (ProjectNotFoundError, ProjectExistsError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        raise typer.Exit(1)
+
+    print(f"Adopted {project_dir}")
+    if analyze:
+        _analyze_project(project_dir, phase="post")
+
+
 @project_app.command("list")
 def project_list_cmd() -> None:
     """List agent-built projects under the projects root."""
