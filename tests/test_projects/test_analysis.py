@@ -223,3 +223,40 @@ def test_source_size_ignores_vendored(tmp_path: Path):
     _write(tmp_path / "node_modules" / "junk.py", "y" * 10_000)
     _write(tmp_path / ".venv" / "junk.py", "z" * 10_000)
     assert analysis.source_size_bytes(tmp_path) == 100
+
+
+def test_inventory_lists_working_files(tmp_path: Path):
+    _write(tmp_path / "app.py")
+    _write(tmp_path / "pkg" / "core.py")
+    _write(tmp_path / "README.md", "# hi\n")
+    inv = analysis.project_file_inventory(tmp_path)
+    assert "app.py" in inv and "pkg/core.py" in inv and "README.md" in inv
+
+
+def test_inventory_excludes_generated_noise(tmp_path: Path):
+    """Session logs/binaries/tool output are what made globbing expensive."""
+    _write(tmp_path / "app.py")
+    _write(tmp_path / "projects" / "sessions" / "s1.jsonl", "{}\n")
+    _write(tmp_path / "agent.log", "noise\n")
+    _write(tmp_path / "data.db", "x")
+    _write(tmp_path / "shot.png", "x")
+    _write(tmp_path / ".skillopt-sleep" / "staging" / "report.md", "x")
+    _write(tmp_path / "graphify-out" / "graph.json", "{}")
+    _write(tmp_path / "venv" / "lib" / "dep.py", "x")
+
+    inv = analysis.project_file_inventory(tmp_path)
+    assert "app.py" in inv
+    for noise in ("s1.jsonl", "agent.log", "data.db", "shot.png", "report.md", "dep.py"):
+        assert noise not in inv
+
+
+def test_inventory_caps_and_reports_remainder(tmp_path: Path):
+    for i in range(50):
+        _write(tmp_path / f"m{i:03d}.py")
+    inv = analysis.project_file_inventory(tmp_path, max_files=10)
+    assert inv.count(".py") == 10
+    assert "and 40 more" in inv
+
+
+def test_inventory_missing_dir_is_empty(tmp_path: Path):
+    assert analysis.project_file_inventory(tmp_path / "nope") == ""

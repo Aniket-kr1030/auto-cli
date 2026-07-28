@@ -264,3 +264,21 @@ def test_guidance_advertises_tool_only_when_it_is_registered(tmp_path: Path, mon
 
     big = c._project_guidance_for(_project_with_graph(tmp_path / "b", 80_000))
     assert "code_graph" in big
+
+
+def test_guidance_seeds_the_file_inventory(tmp_path: Path):
+    """Seeded once at session start so the agent need not glob for it."""
+    import openharness.cli as c
+
+    project = tmp_path / "proj"
+    (project / "pkg").mkdir(parents=True)
+    (project / "pkg" / "core.py").write_text("x = 1\n", encoding="utf-8")
+    (project / "README.md").write_text("# hi\n", encoding="utf-8")
+    (project / "session.jsonl").write_text("{}\n", encoding="utf-8")  # noise
+
+    guidance = c._project_guidance_for(project)
+
+    assert "pkg/core.py" in guidance
+    assert "README.md" in guidance
+    assert "session.jsonl" not in guidance
+    assert "do not need to list or search" in guidance

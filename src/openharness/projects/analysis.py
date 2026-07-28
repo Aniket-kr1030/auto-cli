@@ -247,6 +247,45 @@ def code_graph_worth_offering(project_dir: Path | str) -> bool:
     return source_size_bytes(project_dir) >= _CODE_GRAPH_MIN_SOURCE_BYTES
 
 
+# Generated data and tool output: present in the tree, but never what an agent is
+# looking for, and numerous enough to dominate a listing (118 session transcripts
+# against 20 source files in one real project).
+_INVENTORY_SKIP_DIRS = _SKIP_DIRS | {".skillopt-sleep", ".pytest_cache", ".mypy_cache", "htmlcov"}
+_INVENTORY_SKIP_SUFFIXES = frozenset(
+    {".jsonl", ".log", ".db", ".sqlite", ".sqlite3", ".png", ".jpg", ".jpeg", ".gif",
+     ".pdf", ".zip", ".tar", ".gz", ".pyc", ".lock", ".ico", ".svg", ".woff", ".woff2"}
+)
+
+
+def project_file_inventory(project_dir: Path | str, *, max_files: int = 120) -> str:
+    """List the project's meaningful files, for seeding once at session start.
+
+    Answers "what is in this project?" without the agent spending a glob on it —
+    which measured 3,307 tokens, re-sent on every later turn. Generated data,
+    binaries and tool output are excluded, so this stays a few hundred tokens.
+    """
+    root = Path(project_dir)
+    if not root.is_dir():
+        return ""
+    paths: list[str] = []
+    for path in sorted(root.rglob("*")):
+        if not path.is_file():
+            continue
+        rel = path.relative_to(root)
+        if any(part in _INVENTORY_SKIP_DIRS for part in rel.parts):
+            continue
+        if path.suffix.lower() in _INVENTORY_SKIP_SUFFIXES:
+            continue
+        paths.append(str(rel))
+    if not paths:
+        return ""
+    listed, extra = paths[:max_files], len(paths) - max_files
+    text = ", ".join(listed)
+    if extra > 0:
+        text += f", … and {extra} more"
+    return text
+
+
 def code_graph_digest(project_dir: Path | str, *, max_nodes: int = 8) -> str:
     """Return a one-line digest of the code graph: scale plus core abstractions.
 

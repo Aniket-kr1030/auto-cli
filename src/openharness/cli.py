@@ -1355,6 +1355,11 @@ _PROJECT_BUILD_GUIDANCE = (
     "When done, briefly summarize what you created or changed."
 )
 
+_INVENTORY_NOTE = (
+    "\n\nFiles in this project (generated data, binaries and tool output omitted — "
+    "this is the full working set, so you do not need to list or search for it):\n{inventory}"
+)
+
 _GRAPH_DIGEST_NOTE = "\n\nCode graph of this project (already built and current): {digest}."
 
 # Only appended when the tool is actually registered — advertising a tool the
@@ -1398,10 +1403,17 @@ def _project_guidance_for(project_dir: "Path") -> str:
         code_graph_digest,
         code_graph_worth_offering,
         count_source_files,
+        project_file_inventory,
         spokes_available,
     )
 
     guidance = _PROJECT_BUILD_GUIDANCE
+    # Seed the file list once here rather than letting the agent glob for it: a
+    # glob result is re-sent on every later turn and measured 3,307 tokens, most
+    # of it generated data this listing excludes.
+    inventory = project_file_inventory(project_dir)
+    if inventory:
+        guidance += _INVENTORY_NOTE.format(inventory=inventory)
     # A digest, not the whole report: naming the core abstractions costs ~40 tokens
     # against ~2,500 for the full map, which the task may not need at all.
     digest = code_graph_digest(project_dir)
