@@ -1,0 +1,24 @@
+{
+  "night": 3,
+  "backend": "mock",
+  "gate_mode": "on",
+  "n_tasks": 1,
+  "baseline_score": 1.0,
+  "candidate_score": 1.0,
+  "accepted": false,
+  "n_applied_edits": 0,
+  "n_rejected_edits": 0,
+  "call_error": "",
+  "reflect_raw_head": "",
+  "holdout_detail": [
+    {
+      "id": "db9bb10168304798bff5cfc6b8d8a2c5",
+      "reference_kind": "rule",
+      "hard": 1.0,
+      "soft": 1.0,
+      "response_len": 51,
+      "response_head": "approximately google_antigravi (format not applied)",
+      "why": "outcome-derived"
+    }
+  ]
+}

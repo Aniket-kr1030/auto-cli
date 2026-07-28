@@ -1,0 +1,133 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import openharness.projects.analysis as analysis
+from openharness.projects.analysis import (
+    build_code_graph,
+    count_source_files,
+    has_code_graph,
+    run_spokes_check,
+)
+
+
+def _write(path: Path, text: str = "x = 1\n") -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+def test_count_source_files_ignores_vendored_and_graph_output(tmp_path: Path):
+    _write(tmp_path / "a.py")
+    _write(tmp_path / "pkg" / "b.py")
+    _write(tmp_path / "c.ts")
+    # None of these should count.
+    _write(tmp_path / "node_modules" / "dep" / "junk.py")
+    _write(tmp_path / ".venv" / "lib" / "junk.py")
+    _write(tmp_path / "__pycache__" / "junk.py")
+    _write(tmp_path / "graphify-out" / "junk.py")
+    _write(tmp_path / "README.md")  # not a source suffix
+
+    assert count_source_files(tmp_path) == 3
+
+
+def test_count_source_files_missing_dir(tmp_path: Path):
+    assert count_source_files(tmp_path / "nope") == 0
+
+
+def test_build_code_graph_skips_empty_project(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr(analysis, "graphify_available", lambda: True)
+    result = build_code_graph(tmp_path)
+    assert not result.ran
+    assert result.ok  # skipping is not a failure
+    assert "0 source file" in result.detail
+
+
+def test_build_code_graph_reports_missing_tool(tmp_path: Path, monkeypatch):
+    _write(tmp_path / "a.py")
+    monkeypatch.setattr(analysis, "graphify_available", lambda: False)
+    result = build_code_graph(tmp_path)
+    assert not result.ran and not result.ok
+    assert "not installed" in result.detail
+
+
+def test_build_code_graph_runs_and_succeeds(tmp_path: Path, monkeypatch):
+    _write(tmp_path / "a.py")
+    calls: list = []
+    monkeypatch.setattr(analysis, "graphify_available", lambda: True)
+    monkeypatch.setattr(analysis, "_run", lambda cmd, cwd: (calls.append((cmd, cwd)), (True, ""))[1])
+
+    result = build_code_graph(tmp_path)
+    assert result.ran and result.ok
+    assert calls[0][0] == ["graphify", "update", "."]
+
+
+def test_build_code_graph_surfaces_failure(tmp_path: Path, monkeypatch):
+    _write(tmp_path / "a.py")
+    monkeypatch.setattr(analysis, "graphify_available", lambda: True)
+    monkeypatch.setattr(analysis, "_run", lambda cmd, cwd: (False, "boom"))
+    result = build_code_graph(tmp_path)
+    assert result.ran and not result.ok and result.detail == "boom"
+
+
+def test_spokes_skipped_without_config(tmp_path: Path):
+    result = run_spokes_check(tmp_path)
+    assert not result.ran and result.ok
+    assert "no spokes.config.json" in result.detail
+
+
+def test_spokes_runs_when_configured(tmp_path: Path, monkeypatch):
+    (tmp_path / "spokes.config.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(analysis, "spokes_available", lambda: True)
+    monkeypatch.setattr(analysis, "_run", lambda cmd, cwd: (True, ""))
+    result = run_spokes_check(tmp_path)
+    assert result.ran and result.ok
+    assert "clean" in result.detail
+
+
+def test_spokes_violation_is_not_ok(tmp_path: Path, monkeypatch):
+    (tmp_path / "spokes.config.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(analysis, "spokes_available", lambda: True)
+    monkeypatch.setattr(analysis, "_run", lambda cmd, cwd: (False, "cycle: a -> b -> a"))
+    result = run_spokes_check(tmp_path)
+    assert result.ran and not result.ok
+    assert "cycle" in result.detail
+
+
+def test_has_code_graph(tmp_path: Path):
+    assert not has_code_graph(tmp_path)
+    _write(tmp_path / "graphify-out" / "graph.json", "{}")
+    assert has_code_graph(tmp_path)
+
+
+def test_ensure_spokes_config_scaffolds_multi_module(tmp_path: Path, monkeypatch):
+    for name in ("a.py", "b.py", "c.py"):
+        _write(tmp_path / name)
+    monkeypatch.setattr(analysis, "spokes_available", lambda: True)
+    result = analysis.ensure_spokes_config(tmp_path)
+    assert result.ran and result.ok
+    cfg = tmp_path / analysis.SPOKES_CONFIG
+    assert cfg.is_file()
+    import json
+
+    data = json.loads(cfg.read_text())
+    assert data["strictCycles"] is True
+    assert data["roles"] == []  # no guessed hub/spoke roles
+
+
+def test_ensure_spokes_config_skips_small_project(tmp_path: Path, monkeypatch):
+    _write(tmp_path / "a.py")
+    monkeypatch.setattr(analysis, "spokes_available", lambda: True)
+    result = analysis.ensure_spokes_config(tmp_path)
+    assert not result.ran and result.ok
+    assert not (tmp_path / analysis.SPOKES_CONFIG).exists()
+
+
+def test_ensure_spokes_config_never_overwrites(tmp_path: Path, monkeypatch):
+    for name in ("a.py", "b.py", "c.py"):
+        _write(tmp_path / name)
+    cfg = tmp_path / analysis.SPOKES_CONFIG
+    cfg.write_text('{"mine": true}', encoding="utf-8")
+    monkeypatch.setattr(analysis, "spokes_available", lambda: True)
+    result = analysis.ensure_spokes_config(tmp_path)
+    assert not result.ran
+    assert cfg.read_text() == '{"mine": true}'

@@ -1352,18 +1352,28 @@ _PROJECT_BUILD_GUIDANCE = (
     "You are building inside a dedicated project directory, which is your current "
     "working directory. Create all files here with sensible relative paths. Keep the "
     "project self-contained and runnable. Do not write outside this directory.\n\n"
-    "Two code-analysis tools are installed and available via the Bash tool — use them "
-    "at your discretion when they add value (skip them for trivial single-file projects):\n"
-    "- `graphify`: builds a queryable code knowledge-graph. Before modifying an existing "
-    "project, run `graphify update .` (deterministic tree-sitter extraction, no LLM/network) "
-    "to map files, functions, calls and imports, then `graphify explain \"<name>\"` or "
-    "`graphify path \"A\" \"B\"` to navigate it. If you want semantic naming, use a non-Claude "
-    "backend (e.g. Gemini via GEMINI_API_KEY); never invoke graphify with a Claude backend.\n"
-    "- `spokes`: a deterministic, zero-network dependency-shape linter. For a multi-module "
-    "project, scaffold a `spokes.config.json` (hub/spoke import rules) and run `spokes check` "
-    "to catch cycles and tangled dependencies; it exits 0 and prints nothing when clean.\n\n"
     "When done, briefly summarize what you created or changed."
 )
+
+_GRAPH_GUIDANCE = (
+    "\n\nA code knowledge-graph of this project has ALREADY been built for you at "
+    "`graphify-out/` (deterministic AST extraction — no model calls). Before changing "
+    "existing code you MUST consult it rather than guessing at the structure: read "
+    "`graphify-out/GRAPH_REPORT.md` for the overview, and use `graphify explain \"<name>\"` "
+    "(or `graphify path \"A\" \"B\"`) via Bash to inspect specific functions/files and how "
+    "they connect. Do not re-run `graphify update` — the graph is already current."
+)
+
+_SPOKES_GUIDANCE = (
+    "\n\nThis project has multiple source modules, so give it a dependency shape: create a "
+    "`spokes.config.json` (declare each module a `hub` or `spoke` with import rules) and run "
+    "`spokes check` via Bash — a deterministic, offline linter that fails on import cycles and "
+    "tangled dependencies. Fix anything it reports before you finish."
+)
+
+# A project needs at least this many source modules before a dependency-shape
+# config is worth scaffolding; below it, spokes has nothing meaningful to say.
+_SPOKES_MIN_MODULES = 3
 
 
 def _project_provider_model(model: str | None) -> tuple[str, str]:
@@ -1373,6 +1383,22 @@ def _project_provider_model(model: str | None) -> tuple[str, str]:
     settings = load_settings()
     profile_name, _profile = settings.resolve_profile()
     return profile_name, (model or settings.materialize_active_profile().model)
+
+
+def _project_guidance_for(project_dir: "Path") -> str:
+    """Build the system-prompt guidance, tailored to what analysis is available.
+
+    The graph/lint instructions are only appended when they actually apply, so
+    the agent is never told to consult a graph that does not exist.
+    """
+    from openharness.projects.analysis import count_source_files, has_code_graph, spokes_available
+
+    guidance = _PROJECT_BUILD_GUIDANCE
+    if has_code_graph(project_dir):
+        guidance += _GRAPH_GUIDANCE
+    if spokes_available() and count_source_files(project_dir) >= _SPOKES_MIN_MODULES:
+        guidance += _SPOKES_GUIDANCE
+    return guidance
 
 
 def _run_project_build(project_dir: "Path", prompt: str, *, model: str | None) -> None:
@@ -1386,15 +1412,43 @@ def _run_project_build(project_dir: "Path", prompt: str, *, model: str | None) -
             prompt=prompt,
             cwd=str(project_dir),
             model=model,
-            append_system_prompt=_PROJECT_BUILD_GUIDANCE,
+            append_system_prompt=_project_guidance_for(project_dir),
             permission_mode="full_auto",
         )
     )
 
 
+def _analyze_project(project_dir: "Path", *, phase: str) -> None:
+    """Run the deterministic analysis passes around a build and report them.
+
+    Best-effort: these are offline, model-free tools, and any failure is printed
+    rather than raised so it can never break a build.
+    """
+    from openharness.projects.analysis import (
+        build_code_graph,
+        ensure_spokes_config,
+        run_spokes_check,
+    )
+
+    results = [build_code_graph(project_dir)]
+    if phase == "post":
+        # Scaffold a config first so a multi-module project actually gets linted
+        # (leaving that to the agent reliably produced no config at all).
+        results.append(ensure_spokes_config(project_dir))
+        results.append(run_spokes_check(project_dir))
+    for result in results:
+        if not result.ran:
+            continue
+        marker = "✓" if result.ok else "✗"
+        print(f"  {marker} {result.tool}: {result.detail}")
+
+
 def _build_and_record(store, project_dir: "Path", *, action: str, prompt: str, model: str | None) -> None:
     """Run a project build and record it in the manifest, even if it fails."""
     provider, used_model = _project_provider_model(model)
+    # Index existing code first so the agent can consult a real graph instead of
+    # being trusted to remember to build one (it reliably does not).
+    _analyze_project(project_dir, phase="pre")
     status = "failed"
     try:
         _run_project_build(project_dir, prompt, model=model)
@@ -1403,6 +1457,8 @@ def _build_and_record(store, project_dir: "Path", *, action: str, prompt: str, m
         store.record_build(
             project_dir, action=action, prompt=prompt, model=used_model, provider=provider, status=status
         )
+        if status == "succeeded":
+            _analyze_project(project_dir, phase="post")
 
 
 @project_app.command("new")

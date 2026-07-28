@@ -1,0 +1,18 @@
+{
+  "night": 3,
+  "project": "/Users/aniket/Projects/Auto-Cli/openharness",
+  "started_at": "2026-07-24T05:23:39",
+  "ended_at": "2026-07-24T05:23:39",
+  "n_sessions": 0,
+  "n_tasks": 1,
+  "n_replayed": 1,
+  "baseline_score": 1.0,
+  "candidate_score": 1.0,
+  "accepted": false,
+  "gate_action": "reject",
+  "no_edits_reason": "",
+  "edits": [],
+  "rejected_edits": [],
+  "tokens_used": 0,
+  "notes": []
+}

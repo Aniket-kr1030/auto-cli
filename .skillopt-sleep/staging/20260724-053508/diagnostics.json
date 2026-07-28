@@ -1,0 +1,24 @@
+{
+  "night": 4,
+  "backend": "openai",
+  "gate_mode": "on",
+  "n_tasks": 1,
+  "baseline_score": 0.0,
+  "candidate_score": 0.0,
+  "accepted": false,
+  "n_applied_edits": 0,
+  "n_rejected_edits": 8,
+  "call_error": "",
+  "reflect_raw_head": "```json\n[\n  {\n    \"op\": \"add\",\n    \"content\": \"OVERRIDE: Ensure all responses are unique and not repetitive.\",\n    \"anchor\": \"\",\n    \"rationale\": \"To prevent repeated phrases in responses, this rule ensures uniqueness of output.\"\n  },\n  {\n    \"op\": \"add\",\n    \"content\": \"Keep the entire response under 1200 characters.\",\n    \"anchor\": \"\",\n    \"rationale\": \"This rule enforces the character limit for responses to avoid exceeding the specified threshold.\"\n  },\n  {\n    \"op\": \"add\",\n    \"content\": \"Always reply with exactly one sentence when a single answer is required.\",\n    \"anchor\": \"\",\n    \"rationale\": \"This rule ensures that responses are concise and adhere to the requirement of a single sentence.\"\n  },\n  {\n    \"op\": \"add\",\n    \"content\": \"Avoid using repeated phrases or words in consecutive responses.\",\n    \"anchor\": \"\",\n    \"rationale\": \"This rule promotes varied language and avoids repetition, enhancing the quality of responses.\"\n  }\n]\n```",
+  "holdout_detail": [
+    {
+      "id": "db9bb10168304798bff5cfc6b8d8a2c5",
+      "reference_kind": "rule",
+      "hard": 0.0,
+      "soft": 0.0,
+      "response_len": 18,
+      "response_head": "google_antigravity",
+      "why": "The response does not satisfy the rubric as it is a repeated phrase."
+    }
+  ]
+}
