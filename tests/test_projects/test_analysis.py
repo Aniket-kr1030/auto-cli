@@ -159,18 +159,41 @@ def test_classify_detects_new_and_modified_files():
     assert analysis.classify_build_outcome(before, {"c.py": (1, 1)}) == "succeeded"
 
 
-def test_code_graph_summary_returns_report(tmp_path: Path):
-    _write(tmp_path / "graphify-out" / "GRAPH_REPORT.md", "# Graph Report\n\nGod Nodes: Task\n")
-    assert "God Nodes: Task" in analysis.code_graph_summary(tmp_path)
+_REPORT_SAMPLE = """# Graph Report - demo
+
+## Summary
+- 232 nodes · 311 edges · 17 communities
+
+## God Nodes (most connected - your core abstractions)
+1. `XPoliticalAgent` - 30 edges
+2. `Storage` - 28 edges
+3. `Service` - 26 edges
+
+## Community Hubs
+- something else
+"""
 
 
-def test_code_graph_summary_truncates_large_report(tmp_path: Path):
-    _write(tmp_path / "graphify-out" / "GRAPH_REPORT.md", "x" * 20_000)
-    summary = analysis.code_graph_summary(tmp_path, max_chars=500)
-    assert len(summary) < 700
-    assert "truncated" in summary
-    assert "code_graph" in summary  # points at the tool for the rest
+def test_digest_extracts_scale_and_core_abstractions(tmp_path: Path):
+    _write(tmp_path / "graphify-out" / "GRAPH_REPORT.md", _REPORT_SAMPLE)
+    digest = analysis.code_graph_digest(tmp_path)
+    assert "232 nodes" in digest
+    assert "core abstractions: XPoliticalAgent, Storage, Service" in digest
+    # Stops at the next section rather than swallowing the rest of the report.
+    assert "something else" not in digest
 
 
-def test_code_graph_summary_absent_is_empty(tmp_path: Path):
-    assert analysis.code_graph_summary(tmp_path) == ""
+def test_digest_is_small(tmp_path: Path):
+    _write(tmp_path / "graphify-out" / "GRAPH_REPORT.md", _REPORT_SAMPLE + "x" * 50_000)
+    assert len(analysis.code_graph_digest(tmp_path)) < 400
+
+
+def test_digest_caps_node_count(tmp_path: Path):
+    nodes = "\n".join(f"{i}. `Node{i}` - {i} edges" for i in range(1, 30))
+    _write(tmp_path / "graphify-out" / "GRAPH_REPORT.md", f"## God Nodes\n{nodes}\n")
+    digest = analysis.code_graph_digest(tmp_path, max_nodes=3)
+    assert digest.count("Node") == 3
+
+
+def test_digest_absent_graph_is_empty(tmp_path: Path):
+    assert analysis.code_graph_digest(tmp_path) == ""

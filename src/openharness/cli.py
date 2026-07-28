@@ -1356,16 +1356,12 @@ _PROJECT_BUILD_GUIDANCE = (
 )
 
 _GRAPH_GUIDANCE = (
-    "\n\n## Code map of this project\n"
-    "A deterministic AST code-graph was built immediately before this turn; its report is "
-    "reproduced below. This is the authoritative map of the project's structure — the god "
-    "nodes are its core abstractions and the community hubs are the natural entry points. "
-    "Use it to decide which files matter, and keep your changes consistent with the shape "
-    "it shows.\n"
-    "To go deeper, call the `code_graph` tool: `operation='explain'` for what a "
-    "function/class connects to, `operation='path'` for how two things relate. The graph is "
-    "current — only use `operation='refresh'` after you change code.\n\n"
-    "```\n{report}\n```"
+    "\n\nA code graph of this project is already built and current: {digest}.\n"
+    "Use the `code_graph` tool to navigate it rather than opening files to work out the "
+    "structure — `operation='overview'` for the layout, `operation='explain', name='Foo'` for "
+    "what something connects to, `operation='path'` for how two things relate. It answers in "
+    "one call what would otherwise take many reads. Then read only the files you actually "
+    "need to change, and call `operation='refresh'` after changing them."
 )
 
 _SPOKES_GUIDANCE = (
@@ -1396,19 +1392,18 @@ def _project_guidance_for(project_dir: "Path") -> str:
     the agent is never told to consult a graph that does not exist.
     """
     from openharness.projects.analysis import (
-        code_graph_summary,
+        code_graph_digest,
         count_source_files,
         spokes_available,
     )
 
     guidance = _PROJECT_BUILD_GUIDANCE
-    # Inline the map rather than pointing at it. Both weaker mechanisms were tried
-    # and measured: an explicit "you MUST consult the graph" instruction was
-    # ignored, and so was offering the `code_graph` tool. Putting the structure in
-    # context is what actually guarantees the agent sees it.
-    report = code_graph_summary(project_dir)
-    if report:
-        guidance += _GRAPH_GUIDANCE.format(report=report)
+    # A digest, not the whole report: naming the core abstractions is what makes the
+    # agent reach for the tool, without spending thousands of tokens per turn on a
+    # map the task may not need.
+    digest = code_graph_digest(project_dir)
+    if digest:
+        guidance += _GRAPH_GUIDANCE.format(digest=digest)
     if spokes_available() and count_source_files(project_dir) >= _SPOKES_MIN_MODULES:
         guidance += _SPOKES_GUIDANCE
     return guidance

@@ -218,26 +218,30 @@ def test_project_open_starts_session_in_project_dir(monkeypatch, tmp_path: Path)
     assert "dedicated project directory" in seen["append_system_prompt"]
 
 
-def test_guidance_inlines_the_code_map(tmp_path: Path):
-    """The map must be IN the prompt: pointing at it does not get it read."""
-    import openharness.cli as c
-
-    project = tmp_path / "proj"
-    (project / "graphify-out").mkdir(parents=True)
-    (project / "graphify-out" / "GRAPH_REPORT.md").write_text(
-        "# Graph Report\n## God Nodes\n1. `Storage` - 28 edges\n", encoding="utf-8"
-    )
-
-    guidance = c._project_guidance_for(project)
-
-    assert "`Storage` - 28 edges" in guidance  # actual content, not a path
-    assert "authoritative map" in guidance
-    assert "code_graph" in guidance  # drill-down tool is advertised
-
-
-def test_guidance_omits_map_when_no_graph(tmp_path: Path):
+def test_guidance_omits_graph_section_when_no_graph(tmp_path: Path):
     import openharness.cli as c
 
     project = tmp_path / "bare"
     project.mkdir()
     assert "Code map of this project" not in c._project_guidance_for(project)
+
+
+def test_guidance_names_abstractions_without_pasting_the_report(tmp_path: Path):
+    """Enough signal to make the agent ask for detail; not the whole map."""
+    import openharness.cli as c
+
+    project = tmp_path / "proj"
+    (project / "graphify-out").mkdir(parents=True)
+    (project / "graphify-out" / "GRAPH_REPORT.md").write_text(
+        "## Summary\n- 232 nodes · 311 edges · 17 communities\n"
+        "## God Nodes\n1. `Storage` - 28 edges\n" + ("filler " * 5000),
+        encoding="utf-8",
+    )
+
+    guidance = c._project_guidance_for(project)
+
+    assert "Storage" in guidance          # names the abstraction
+    assert "232 nodes" in guidance        # states the scale
+    assert "code_graph" in guidance       # points at the tool for depth
+    assert "filler" not in guidance       # does NOT paste the report
+    assert len(guidance) < 2500           # stays cheap

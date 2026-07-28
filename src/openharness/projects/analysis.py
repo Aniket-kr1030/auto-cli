@@ -214,26 +214,50 @@ def has_code_graph(project_dir: Path | str) -> bool:
     return (Path(project_dir) / GRAPH_DIR / "graph.json").is_file()
 
 
-def code_graph_summary(project_dir: Path | str, *, max_chars: int = 6000) -> str:
-    """Return the graph report's text, for placing directly in the agent's context.
+def code_graph_digest(project_dir: Path | str, *, max_nodes: int = 8) -> str:
+    """Return a one-line digest of the code graph: scale plus core abstractions.
 
-    Measured, not assumed: an agent told it "MUST consult the graph" ignored the
-    instruction, and an agent *given* a `code_graph` tool did not call it either —
-    on a small project it simply reads the files. The only mechanism that
-    reliably puts the structure in front of the model is to include it, so the
-    overview is inlined and the tool is left for drill-down.
+    Deliberately tiny. Two failure modes were measured: describing the graph in
+    the prompt (ignored) and offering it purely as a tool (never called) leave the
+    agent unaware of the structure, while pasting the whole report costs several
+    thousand tokens on every turn even when the task does not need it.
 
-    Truncated (with a pointer to the tool) so a large project cannot flood the
-    context window.
+    A digest is the middle: enough for the agent to know the shape exists and what
+    the core abstractions are called — which is what makes it ask for detail — with
+    the ``code_graph`` tool supplying depth on demand.
     """
-    path = Path(project_dir) / GRAPH_DIR / GRAPH_REPORT
+    report = Path(project_dir) / GRAPH_DIR / GRAPH_REPORT
     try:
-        text = path.read_text(encoding="utf-8").strip()
+        lines = report.read_text(encoding="utf-8").splitlines()
     except OSError:
         return ""
-    if len(text) <= max_chars:
-        return text
-    return (
-        text[:max_chars].rstrip()
-        + "\n\n… truncated — use the `code_graph` tool for the rest."
-    )
+
+    scale = ""
+    nodes: list[str] = []
+    in_god_section = False
+    for line in lines:
+        stripped = line.strip()
+        if stripped.startswith("- ") and "nodes ·" in stripped and not scale:
+            scale = stripped.removeprefix("- ").strip()
+        elif stripped.startswith("## God Nodes"):
+            in_god_section = True
+        elif in_god_section:
+            if stripped.startswith("##"):
+                break
+            # entries look like: 1. `Task` - 30 edges
+            if "`" in stripped:
+                name = stripped.split("`")[1].strip()
+                if name and name not in nodes:
+                    nodes.append(name)
+            if len(nodes) >= max_nodes:
+                break
+
+    if not scale and not nodes:
+        return ""
+    parts = []
+    if scale:
+        parts.append(scale)
+    if nodes:
+        parts.append("core abstractions: " + ", ".join(nodes))
+    return " · ".join(parts)
+
